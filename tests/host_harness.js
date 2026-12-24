@@ -26,11 +26,20 @@ if (args[0] === '--check') {
         .filter(Boolean);
     let failed = 0;
     for (const name of names) {
-        const actual = execFileSync(process.execPath, [__filename, name], { encoding: 'utf8' });
+        let actual, checksOk = true;
+        try {
+            actual = execFileSync(process.execPath, [__filename, name],
+                { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
+        } catch (err) {
+            actual = err.stdout || '';
+            checksOk = false; // a check() inside the scenario failed
+        }
         const expected = fs.readFileSync(expectedPath(name), 'utf8');
-        const ok = actual === expected;
+        const matches = actual === expected;
+        const ok = checksOk && matches;
         if (!ok) failed++;
-        console.log((ok ? 'PASS ' : 'FAIL ') + name);
+        console.log((ok ? 'PASS ' : 'FAIL ') + name +
+            (checksOk ? '' : ' (checks failed)') + (matches ? '' : ' (trace differs from expected)'));
     }
     process.exit(failed ? 1 : 0);
 }
@@ -137,13 +146,15 @@ function snapshot(label) {
         .map(e => e.classList.contains('visible') ? 1 : 0).join('');
     const ghosts = createdElements.filter(e => e.className === 'calibration-ghost')
         .map(e => e.classList.contains('visible') ? 1 : 0).join('');
-    trace.push({
+    const entry = {
         label,
         status: document.getElementById('status').textContent,
         calib: document.getElementById('calibration-status').textContent,
         body: document.body.classList.toString(),
         markers, ghosts, spots
-    });
+    };
+    trace.push(entry);
+    return entry;
 }
 
 function frame() { nowMs += 16; rafCallback(); }
@@ -166,7 +177,45 @@ function orient(conn, alpha, beta, gamma) {
 const AIMS = [[12, 8], [-12, 8], [-12, -8], [12, -8], [0, 0]];
 const BASE = [30, 5, 0];
 
-function aim(conn, dx, dy) { orient(conn, BASE[0] + dx, BASE[1] + dy, BASE[2]); }
+// drift = [dAlpha, dBeta]: simulates fused-orientation drift after a put-down.
+let drift = [0, 0];
+function aim(conn, dx, dy) {
+    orient(conn, BASE[0] + dx + drift[0], BASE[1] + dy + drift[1], BASE[2]);
+}
+
+function spot(i) {
+    const e = createdElements.filter(x => x.className === 'laser-spot')[i || 0];
+    return {
+        visible: e.classList.contains('visible'),
+        x: parseFloat(e.style.left), y: parseFloat(e.style.top)
+    };
+}
+
+function check(name, ok, detail) {
+    trace.push({ check: name, ok: !!ok, detail: detail === undefined ? null : detail });
+    if (!ok) {
+        console.error('CHECK FAILED: ' + name + ' ' + JSON.stringify(detail));
+        process.exitCode = 1;
+    }
+}
+
+// Aims spread over the page (degrees), used to compare mappings.
+const PROBES = [[0, 0], [6, 4], [-6, -4], [10, -6], [-9, 7], [3, -2]];
+
+// Laser positions (percent) for every probe, with the laser held.
+function probePositions(conn) {
+    return PROBES.map(([dx, dy]) => {
+        send(conn, { type: 'laser_on' });
+        aim(conn, dx, dy);
+        frame();
+        return spot();
+    });
+}
+
+// Largest distance (percent of the page) between two probe position lists.
+function maxError(a, b) {
+    return round(Math.max(...a.map((p, i) => Math.hypot(p.x - b[i].x, p.y - b[i].y))));
+}
 
 function calibrate(conn) {
     AIMS.forEach(([dx, dy], i) => {
@@ -178,6 +227,119 @@ function calibrate(conn) {
 }
 
 const scenarios = {
+    // Put-down pause and one-point resume.
+    pause() {
+        const conn = connectPhone();
+        send(conn, { color: 'hsl(10, 90%, 55%)' });
+        for (let i = 0; i < 5; i++) orient(conn, ...BASE);
+        check('host announces pause feature',
+            conn.sent.some(m => m.type === 'host_info' && m.features && m.features.pause));
+
+        // Pause/resume before calibration are ignored.
+        send(conn, { type: 'pause' });
+        send(conn, { type: 'resume_mark' });
+        check('pause/resume ignored while calibrating',
+            !conn.sent.some(m => m.type === 'paused' || m.type === 'resumed'));
+
+        calibrate(conn);
+        frame(); snapshot('calibrated');
+        const reference = probePositions(conn);
+        check('probes all on page', reference.every(p => p.visible));
+
+        // --- Pause: spot hidden even while laser_on keeps arriving.
+        send(conn, { type: 'pause' });
+        check('host acks pause', conn.sent[conn.sent.length - 1].type === 'paused');
+        send(conn, { type: 'laser_on' });
+        aim(conn, 0, 0); frame();
+        let snap = snapshot('paused');
+        check('spot hidden while paused', !spot().visible);
+        check('only centre marker shown while paused',
+            snap.markers === '00001' && snap.body.includes('paused'));
+        check('overlay stays in calibrated look while paused',
+            snap.body.includes('calibrated'));
+
+        // --- Put down, picked up with pure yaw drift.
+        drift = [25, 0];
+        aim(conn, 0, 0);
+        send(conn, { type: 'resume_mark' });
+        check('host acks resume', conn.sent[conn.sent.length - 1].type === 'resumed');
+        frame();
+        snap = snapshot('resumed (yaw drift)');
+        check('centre marker hidden after resume', snap.markers === '00000'
+            && !snap.body.includes('paused'));
+        const yawErr = maxError(reference, probePositions(conn));
+        check('yaw drift fully corrected (<0.05% of page)', yawErr < 0.05, yawErr);
+
+        // Show what the error would have been without resume.
+        send(conn, { type: 'pause' });
+        drift = [25 + 8, 0];
+        const uncorrected = (() => {
+            // Resume while aiming 8° off-centre, i.e. no correction for the
+            // extra 8° yaw: shows the probes really move when not corrected.
+            aim(conn, 8, 0);
+            send(conn, { type: 'resume_mark' });
+            const off = maxError(reference, probePositions(conn));
+            return off;
+        })();
+        check('resume anchors to where the phone points (sanity)', uncorrected > 5, uncorrected);
+
+        // --- Yaw + pitch disturbance. Pitch error on the target is fixed;
+        // the rest is the small non-linearity of beta vs. world pitch.
+        send(conn, { type: 'pause' });
+        drift = [-40, 4];
+        aim(conn, 0, 0);
+        send(conn, { type: 'resume_mark' });
+        const yawPitchErr = maxError(reference, probePositions(conn));
+        check('yaw+pitch drift corrected (<1% of page)', yawPitchErr < 1, yawPitchErr);
+
+        // --- Lost pause message: resume alone still re-centres.
+        drift = [12, 0];
+        aim(conn, 0, 0);
+        send(conn, { type: 'resume_mark' });
+        const lostPauseErr = maxError(reference, probePositions(conn));
+        check('resume without pause still corrects', lostPauseErr < 0.05, lostPauseErr);
+
+        // --- Delayed duplicate of a resume tap: acked, but must not re-anchor
+        // to where the phone points now.
+        send(conn, { type: 'pause' });
+        drift = [-20, 0];
+        aim(conn, 0, 0);
+        send(conn, { type: 'resume_mark', id: 7 });
+        aim(conn, 9, -5); // user has moved on when the resend arrives
+        const acksBefore = conn.sent.filter(m => m.type === 'resumed').length;
+        send(conn, { type: 'resume_mark', id: 7 });
+        check('duplicate resume re-acked',
+            conn.sent.filter(m => m.type === 'resumed').length === acksBefore + 1);
+        const dupErr = maxError(reference, probePositions(conn));
+        check('duplicate resume does not re-anchor', dupErr < 0.05, dupErr);
+
+        // A new tap (new id) does re-anchor.
+        drift = [12, 0];
+        aim(conn, 0, 0);
+        send(conn, { type: 'resume_mark', id: 8 });
+        const newTapErr = maxError(reference, probePositions(conn));
+        check('new resume id re-anchors', newTapErr < 0.05, newTapErr);
+
+        // --- Unknown future message type is ignored, mapping unchanged.
+        send(conn, { type: 'some_future_message', alpha: 999 });
+        check('unknown message ignored', maxError(reference, probePositions(conn)) < 0.05);
+
+        // --- Recalibrate clears the correction: with drift removed and a
+        // fresh calibration, positions match the original again.
+        drift = [0, 0];
+        send(conn, { type: 'recalibrate' });
+        calibrate(conn);
+        const recalErr = maxError(reference, probePositions(conn));
+        check('recalibrate clears correction', recalErr < 0.05, recalErr);
+
+        // --- Pause then disconnect: no stale paused class left behind.
+        send(conn, { type: 'pause' });
+        frame();
+        conn.emit('close'); frame();
+        snap = snapshot('closed while paused');
+        check('paused class cleared on disconnect', !snap.body.includes('paused'));
+    },
+
     basic() {
         snapshot('start');
         const conn = connectPhone();

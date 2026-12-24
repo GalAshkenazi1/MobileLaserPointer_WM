@@ -46,6 +46,23 @@ const CALIBRATION_POINTS = [
     new THREE.Vector2(CALIBRATION_INSET, 1 - CALIBRATION_INSET),
     new THREE.Vector2(0.5, 0.5)
 ];
+const CENTER_POINT_INDEX = 4;
+
+// Features this host supports, announced to the phone on connect so a newer
+// phone only shows controls an older host can handle.
+const HOST_FEATURES = { pause: true };
+
+// Direction recorded when the centre target was marked: the anchor for
+// put-down resume.
+function findCenterDirection(samples) {
+    var center = CALIBRATION_POINTS[CENTER_POINT_INDEX];
+    for (var i = 0; i < samples.length; i++) {
+        if (samples[i].uv.equals(center)) {
+            return upLocal.clone().applyQuaternion(samples[i].q).normalize();
+        }
+    }
+    return null;
+}
 
 function setStatus(text) {
     document.getElementById('status').textContent = text;
@@ -188,6 +205,43 @@ function fitCalibration(samples) {
     };
 }
 
+// Correction rotation for resuming after a put-down.
+//
+// After the phone is put down and picked up, the fused orientation's yaw has
+// drifted (and the impact can disturb pitch), so every direction is off by
+// roughly the same rotation. The homography itself is still valid. Rather
+// than refit, we find a rotation C with C * currentDir = referenceDir, where
+// referenceDir is the direction recorded when the centre target was marked.
+//
+// C is built as yaw-about-vertical followed by pitch (both rotations about
+// physically meaningful axes) instead of the minimal rotation, so it never
+// adds a spurious roll that would tilt the mapping around the centre.
+//
+// vertical: world "up" expressed in the same (baseline-relative) frame as the
+// directions, or null to fall back to the minimal rotation.
+function computeResumeCorrection(currentDir, referenceDir, vertical) {
+    var from = currentDir.clone().normalize();
+    var to = referenceDir.clone().normalize();
+    var yaw = new THREE.Quaternion();
+
+    if (vertical) {
+        var v = vertical.clone().normalize();
+        var fromFlat = from.clone().sub(v.clone().multiplyScalar(from.dot(v)));
+        var toFlat = to.clone().sub(v.clone().multiplyScalar(to.dot(v)));
+        // Skip yaw when either direction points (almost) straight up or down:
+        // its heading is undefined there.
+        if (fromFlat.lengthSq() > 1e-4 && toFlat.lengthSq() > 1e-4) {
+            yaw.setFromUnitVectors(fromFlat.normalize(), toFlat.normalize());
+        }
+    }
+
+    // After yaw, both directions share a vertical plane, so the minimal
+    // rotation between them is a pure pitch about a horizontal axis.
+    var afterYaw = from.clone().applyQuaternion(yaw);
+    var pitch = new THREE.Quaternion().setFromUnitVectors(afterYaw, to);
+    return pitch.multiply(yaw);
+}
+
 function mapDirectionToPage(calibration, direction) {
     var den = direction.dot(calibration.k);
     if (den <= 0.01) return null;
@@ -267,8 +321,20 @@ window.onload = function() {
             laserOn: false,
             lastLaserOn: 0,
             samples: [],
-            calibrationIndex: 0
+            calibrationIndex: 0,
+            // Put-down pause: while paused the pointer is hidden. Resuming
+            // re-derives `correction` from one centre mark.
+            paused: false,
+            referenceCenterDir: null,
+            correction: new THREE.Quaternion(),
+            lastResumeId: undefined
         };
+    }
+
+    function clearPauseState(clone) {
+        clone.paused = false;
+        clone.referenceCenterDir = null;
+        clone.correction.identity();
     }
 
     function hideAllSpots() {
@@ -287,6 +353,7 @@ window.onload = function() {
         clone.laserOn = false;
         clone.samples = [];
         clone.calibrationIndex = 0;
+        clearPauseState(clone);
 
         hideAllSpots();
         ghostElements.forEach(function(ghost) { ghost.classList.remove('visible'); });
@@ -335,10 +402,59 @@ window.onload = function() {
         clone.calibrated = true;
         clone.calibrationState = 'ready';
         clone.laserOn = false;
+        clone.referenceCenterDir = findCenterDirection(clone.samples);
 
         ghostElements.forEach(function(ghost) { ghost.classList.remove('visible'); });
-        setCalibrationStatus('Calibrated — ' + (fit.rms * 100).toFixed(1) + '% average error. Hold to laser.', true);
+        setCalibrationStatus(readyStatusText(clone), true);
         conn.send(JSON.stringify({type: 'calibration_done', rms: fit.rms}));
+    }
+
+    function readyStatusText(clone) {
+        return 'Calibrated — ' + (clone.calibration.rms * 100).toFixed(1) + '% average error. Hold to laser.';
+    }
+
+    function handlePause(uuid, conn) {
+        var clone = clones[uuid];
+        if (!clone || !clone.calibrated) return;
+
+        clone.paused = true;
+        clone.laserOn = false;
+        // Keep `ready` styling so the overlay panel stays hidden mid-talk;
+        // body.paused (set in updateCalibrationVisuals) brings back only the
+        // centre target.
+        setCalibrationStatus('Paused — point at the centre target and tap Resume.', true);
+        updateCalibrationVisuals(performance.now());
+        if (conn) conn.send(JSON.stringify({type: 'paused'}));
+    }
+
+    function handleResumeMark(uuid, conn, id) {
+        var clone = clones[uuid];
+        // Not calibrated (or calibrated by an older flow): nothing to anchor to.
+        if (!clone || !clone.calibrated || !clone.referenceCenterDir) return;
+
+        // A resend of a tap we already applied: only re-ack. Re-anchoring
+        // now would use wherever the phone points by the time it arrived.
+        if (id !== undefined && id === clone.lastResumeId) {
+            if (conn) conn.send(JSON.stringify({type: 'resumed'}));
+            return;
+        }
+        clone.lastResumeId = id;
+
+        // Accept a resume even if the `pause` message was lost: re-centering
+        // is harmless when nothing drifted.
+        var initial = initial_matrices[uuid];
+        var vertical = initial
+            ? new THREE.Vector3(0, 0, 1).transformDirection(initial.clone().invert())
+            : null;
+
+        clone.correction.copy(computeResumeCorrection(
+            getRawPointingDirection(clone), clone.referenceCenterDir, vertical));
+        clone.paused = false;
+        clone.laserOn = false;
+
+        setCalibrationStatus(readyStatusText(clone), true);
+        updateCalibrationVisuals(performance.now());
+        if (conn) conn.send(JSON.stringify({type: 'resumed'}));
     }
 
     function updateCalibrationVisuals(now) {
@@ -351,8 +467,17 @@ window.onload = function() {
             return false;
         });
 
+        // A calibrating phone owns the markers; otherwise a paused phone shows
+        // only the centre target it must point at to resume.
+        var anyPaused = !active && Object.values(clones).some(function(clone) {
+            return clone.paused;
+        });
+        document.body.classList.toggle('paused', anyPaused);
+
         markerElements.forEach(function(marker, i) {
-            var visible = !!active && active.calibrationIndex === i;
+            var visible = active
+                ? active.calibrationIndex === i
+                : anyPaused && i === CENTER_POINT_INDEX;
             marker.classList.toggle('visible', visible);
             if (visible) {
                 var pulse = 1 + 0.12 * Math.sin(now * 0.006);
@@ -369,9 +494,16 @@ window.onload = function() {
     // the clone's output sink. The mapping math is identical for every sink;
     // sinks only decide how a position is shown (DOM laser spot, OS cursor…).
 
-    // Pointing direction in the frame the calibration was fitted in.
-    function getPointingDirection(clone) {
+    // Pointing direction from the orientation stream, before any correction.
+    function getRawPointingDirection(clone) {
         return upLocal.clone().applyQuaternion(clone.group.quaternion);
+    }
+
+    // Pointing direction in the frame the calibration was fitted in: the raw
+    // direction with the put-down resume correction applied (identity until
+    // the first resume).
+    function getPointingDirection(clone) {
+        return getRawPointingDirection(clone).applyQuaternion(clone.correction);
     }
 
     // Normalized page position, or null when unmappable or off the page.
@@ -389,7 +521,7 @@ window.onload = function() {
         if (clone.laserOn && now - clone.lastLaserOn > LASER_TIMEOUT_MS) {
             clone.laserOn = false;
         }
-        return clone.calibrated && clone.laserOn;
+        return clone.calibrated && clone.laserOn && !clone.paused;
     }
 
     // Output sinks. update(clone, uv) receives a position, or null to hide.
@@ -451,6 +583,7 @@ window.onload = function() {
 
                     if (!(conn.uuid in clones)) {
                         clones[conn.uuid] = makeCloneState(data.color);
+                        conn.send(JSON.stringify({type: 'host_info', features: HOST_FEATURES}));
                         startCalibration(conn.uuid, conn);
                     }
 
@@ -465,9 +598,16 @@ window.onload = function() {
                     }
                 } else if (data.type === 'laser_off') {
                     if (clones[conn.uuid]) clones[conn.uuid].laserOn = false;
+                } else if (data.type === 'pause') {
+                    handlePause(conn.uuid, conn);
+                } else if (data.type === 'resume_mark') {
+                    handleResumeMark(conn.uuid, conn, data.id);
                 } else if ('reset_mirror' in data) {
                     // Reference-compatible, though the phone UI no longer exposes reset.
                     delete initial_matrices[conn.uuid];
+                } else if (typeof data.type === 'string') {
+                    // Unknown typed message from a newer phone: ignore rather
+                    // than misread it as an orientation packet.
                 } else {
                     if (!(conn.uuid in clones)) return;
 

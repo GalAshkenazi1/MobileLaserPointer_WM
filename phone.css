@@ -104,11 +104,36 @@ body.wheel-open #color_done {
     border-color: white;
 }
 
-#recalibrate {
+#recalibrate,
+#pause,
+#auto_pause {
     padding: 14px 18px;
     font-size: 1rem;
     border-width: 2px;
     border-color: rgba(0, 0, 0, 0.35);
+}
+
+#auto_pause {
+    padding: 10px 16px;
+    font-size: 0.9rem;
+}
+
+#auto_pause.off {
+    opacity: 0.6;
+}
+
+#resume {
+    padding: 34px 20px;
+    font-size: 1.8rem;
+    border-color: rgba(0, 0, 0, 0.45);
+}
+
+#resume .sub {
+    display: block;
+    margin-top: 6px;
+    font-size: 0.95rem;
+    font-weight: 500;
+    color: rgba(16, 20, 28, 0.7);
 }
 
 #status {

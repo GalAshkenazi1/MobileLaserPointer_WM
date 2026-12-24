@@ -525,6 +525,12 @@
  {
   "sent1": [
    {
+    "type": "host_info",
+    "features": {
+     "pause": true
+    }
+   },
+   {
     "type": "calibration_point",
     "index": 0
    },
@@ -582,6 +588,12 @@
    }
   ],
   "sent2": [
+   {
+    "type": "host_info",
+    "features": {
+     "pause": true
+    }
+   },
    {
     "type": "calibration_point",
     "index": 0

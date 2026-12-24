@@ -1,0 +1,335 @@
+[
+ {
+  "check": "host announces pause feature",
+  "ok": true,
+  "detail": null
+ },
+ {
+  "check": "pause/resume ignored while calibrating",
+  "ok": true,
+  "detail": null
+ },
+ {
+  "label": "mark 1",
+  "status": "Phone connected (1)",
+  "calib": "Point at marker 2/5 and tap Mark.",
+  "body": "",
+  "markers": "10000",
+  "ghosts": "10000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": null,
+    "top": null,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "mark 2",
+  "status": "Phone connected (1)",
+  "calib": "Point at marker 3/5 and tap Mark.",
+  "body": "",
+  "markers": "01000",
+  "ghosts": "11000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": null,
+    "top": null,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "mark 3",
+  "status": "Phone connected (1)",
+  "calib": "Point at marker 4/5 and tap Mark.",
+  "body": "",
+  "markers": "00100",
+  "ghosts": "11100",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": null,
+    "top": null,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "mark 4",
+  "status": "Phone connected (1)",
+  "calib": "Point at marker 5/5 and tap Mark.",
+  "body": "",
+  "markers": "00010",
+  "ghosts": "11110",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": null,
+    "top": null,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "mark 5",
+  "status": "Phone connected (1)",
+  "calib": "Calibrated — 0.4% average error. Hold to laser.",
+  "body": "calibrated",
+  "markers": "00001",
+  "ghosts": "00000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": null,
+    "top": null,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "calibrated",
+  "status": "Phone connected (1)",
+  "calib": "Calibrated — 0.4% average error. Hold to laser.",
+  "body": "calibrated",
+  "markers": "00000",
+  "ghosts": "00000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": null,
+    "top": null,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "check": "probes all on page",
+  "ok": true,
+  "detail": null
+ },
+ {
+  "check": "host acks pause",
+  "ok": true,
+  "detail": null
+ },
+ {
+  "label": "paused",
+  "status": "Phone connected (1)",
+  "calib": "Paused — point at the centre target and tap Resume.",
+  "body": "calibrated paused",
+  "markers": "00001",
+  "ghosts": "00000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": 39.3869,
+    "top": 61.1483,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "check": "spot hidden while paused",
+  "ok": true,
+  "detail": null
+ },
+ {
+  "check": "only centre marker shown while paused",
+  "ok": true,
+  "detail": null
+ },
+ {
+  "check": "overlay stays in calibrated look while paused",
+  "ok": true,
+  "detail": null
+ },
+ {
+  "check": "host acks resume",
+  "ok": true,
+  "detail": null
+ },
+ {
+  "label": "resumed (yaw drift)",
+  "status": "Phone connected (1)",
+  "calib": "Calibrated — 0.4% average error. Hold to laser.",
+  "body": "calibrated",
+  "markers": "00000",
+  "ghosts": "00000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": 39.3869,
+    "top": 61.1483,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "check": "centre marker hidden after resume",
+  "ok": true,
+  "detail": null
+ },
+ {
+  "check": "yaw drift fully corrected (<0.05% of page)",
+  "ok": true,
+  "detail": 0
+ },
+ {
+  "check": "resume anchors to where the phone points (sanity)",
+  "ok": true,
+  "detail": 79.3148
+ },
+ {
+  "check": "yaw+pitch drift corrected (<1% of page)",
+  "ok": true,
+  "detail": 0.6073
+ },
+ {
+  "check": "resume without pause still corrects",
+  "ok": true,
+  "detail": 0
+ },
+ {
+  "check": "duplicate resume re-acked",
+  "ok": true,
+  "detail": null
+ },
+ {
+  "check": "duplicate resume does not re-anchor",
+  "ok": true,
+  "detail": 0
+ },
+ {
+  "check": "new resume id re-anchors",
+  "ok": true,
+  "detail": 0
+ },
+ {
+  "check": "unknown message ignored",
+  "ok": true,
+  "detail": null
+ },
+ {
+  "label": "mark 1",
+  "status": "Phone connected (1)",
+  "calib": "Point at marker 2/5 and tap Mark.",
+  "body": "",
+  "markers": "10000",
+  "ghosts": "10000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": 39.3869,
+    "top": 61.1483,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "mark 2",
+  "status": "Phone connected (1)",
+  "calib": "Point at marker 3/5 and tap Mark.",
+  "body": "",
+  "markers": "01000",
+  "ghosts": "11000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": 39.3869,
+    "top": 61.1483,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "mark 3",
+  "status": "Phone connected (1)",
+  "calib": "Point at marker 4/5 and tap Mark.",
+  "body": "",
+  "markers": "00100",
+  "ghosts": "11100",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": 39.3869,
+    "top": 61.1483,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "mark 4",
+  "status": "Phone connected (1)",
+  "calib": "Point at marker 5/5 and tap Mark.",
+  "body": "",
+  "markers": "00010",
+  "ghosts": "11110",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": 39.3869,
+    "top": 61.1483,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "mark 5",
+  "status": "Phone connected (1)",
+  "calib": "Calibrated — 0.4% average error. Hold to laser.",
+  "body": "calibrated",
+  "markers": "00001",
+  "ghosts": "00000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": 39.3869,
+    "top": 61.1483,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "check": "recalibrate clears correction",
+  "ok": true,
+  "detail": 0
+ },
+ {
+  "label": "closed while paused",
+  "status": "Waiting for a phone to connect…",
+  "calib": "Not calibrated",
+  "body": "awaiting-connection",
+  "markers": "00000",
+  "ghosts": "00000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": true,
+    "left": 39.3869,
+    "top": 61.1483,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "check": "paused class cleared on disconnect",
+  "ok": true,
+  "detail": null
+ }
+]

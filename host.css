@@ -255,3 +255,15 @@ body.overlay.calibrated .calibration-marker,
 body.overlay.calibrated .calibration-ghost {
     opacity: 0 !important;
 }
+
+/* Put-down pause: keep the panel hidden but bring back the centre target the
+   phone must point at to resume. Needs to beat the !important rule above. */
+body.overlay.calibrated.paused .calibration-marker.visible {
+    opacity: 1 !important;
+}
+
+body.paused .calibration-marker.visible {
+    border-color: #4de3d0;
+    color: #4de3d0;
+    box-shadow: 0 0 16px rgba(77, 227, 208, 0.55);
+}
