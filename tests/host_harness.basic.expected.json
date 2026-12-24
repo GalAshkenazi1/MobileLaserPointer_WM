@@ -1,0 +1,591 @@
+[
+ {
+  "label": "start",
+  "status": "Waiting for a phone to connect…",
+  "calib": "",
+  "body": "awaiting-connection",
+  "markers": "00000",
+  "ghosts": "00000",
+  "spots": []
+ },
+ {
+  "label": "connected",
+  "status": "Phone connected (1)",
+  "calib": "Point at marker 1/5 and tap Mark on the phone.",
+  "body": "",
+  "markers": "10000",
+  "ghosts": "00000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": null,
+    "top": null,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "mark 1",
+  "status": "Phone connected (1)",
+  "calib": "Point at marker 2/5 and tap Mark.",
+  "body": "",
+  "markers": "10000",
+  "ghosts": "10000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": null,
+    "top": null,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "mark 2",
+  "status": "Phone connected (1)",
+  "calib": "Point at marker 3/5 and tap Mark.",
+  "body": "",
+  "markers": "01000",
+  "ghosts": "11000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": null,
+    "top": null,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "mark 3",
+  "status": "Phone connected (1)",
+  "calib": "Point at marker 4/5 and tap Mark.",
+  "body": "",
+  "markers": "00100",
+  "ghosts": "11100",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": null,
+    "top": null,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "mark 4",
+  "status": "Phone connected (1)",
+  "calib": "Point at marker 5/5 and tap Mark.",
+  "body": "",
+  "markers": "00010",
+  "ghosts": "11110",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": null,
+    "top": null,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "mark 5",
+  "status": "Phone connected (1)",
+  "calib": "Calibrated — 0.4% average error. Hold to laser.",
+  "body": "calibrated",
+  "markers": "00001",
+  "ghosts": "00000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": null,
+    "top": null,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "calibrated",
+  "status": "Phone connected (1)",
+  "calib": "Calibrated — 0.4% average error. Hold to laser.",
+  "body": "calibrated",
+  "markers": "00000",
+  "ghosts": "00000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": null,
+    "top": null,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "moved, laser off",
+  "status": "Phone connected (1)",
+  "calib": "Calibrated — 0.4% average error. Hold to laser.",
+  "body": "calibrated",
+  "markers": "00000",
+  "ghosts": "00000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": null,
+    "top": null,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "laser at 0,0",
+  "status": "Phone connected (1)",
+  "calib": "Calibrated — 0.4% average error. Hold to laser.",
+  "body": "calibrated",
+  "markers": "00000",
+  "ghosts": "00000",
+  "spots": [
+   {
+    "visible": true,
+    "removed": false,
+    "left": 50,
+    "top": 50.7394,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "laser at 6,4",
+  "status": "Phone connected (1)",
+  "calib": "Calibrated — 0.4% average error. Hold to laser.",
+  "body": "calibrated",
+  "markers": "00000",
+  "ghosts": "00000",
+  "spots": [
+   {
+    "visible": true,
+    "removed": false,
+    "left": 28.7827,
+    "top": 29.4688,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "laser at -6,-4",
+  "status": "Phone connected (1)",
+  "calib": "Calibrated — 0.4% average error. Hold to laser.",
+  "body": "calibrated",
+  "markers": "00000",
+  "ghosts": "00000",
+  "spots": [
+   {
+    "visible": true,
+    "removed": false,
+    "left": 71.3068,
+    "top": 71.5549,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "laser at 12,8",
+  "status": "Phone connected (1)",
+  "calib": "Calibrated — 0.4% average error. Hold to laser.",
+  "body": "calibrated",
+  "markers": "00000",
+  "ghosts": "00000",
+  "spots": [
+   {
+    "visible": true,
+    "removed": false,
+    "left": 7.1888,
+    "top": 6.816,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "laser at 30,0",
+  "status": "Phone connected (1)",
+  "calib": "Calibrated — 0.4% average error. Hold to laser.",
+  "body": "calibrated",
+  "markers": "00000",
+  "ghosts": "00000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": 7.1888,
+    "top": 6.816,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "laser at -3,7",
+  "status": "Phone connected (1)",
+  "calib": "Calibrated — 0.4% average error. Hold to laser.",
+  "body": "calibrated",
+  "markers": "00000",
+  "ghosts": "00000",
+  "spots": [
+   {
+    "visible": true,
+    "removed": false,
+    "left": 60.5627,
+    "top": 13.6443,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "color",
+  "status": "Phone connected (1)",
+  "calib": "Calibrated — 0.4% average error. Hold to laser.",
+  "body": "calibrated",
+  "markers": "00000",
+  "ghosts": "00000",
+  "spots": [
+   {
+    "visible": true,
+    "removed": false,
+    "left": 60.5627,
+    "top": 13.6443,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(200, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "laser timed out",
+  "status": "Phone connected (1)",
+  "calib": "Calibrated — 0.4% average error. Hold to laser.",
+  "body": "calibrated",
+  "markers": "00000",
+  "ghosts": "00000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": 60.5627,
+    "top": 13.6443,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(200, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "laser on again",
+  "status": "Phone connected (1)",
+  "calib": "Calibrated — 0.4% average error. Hold to laser.",
+  "body": "calibrated",
+  "markers": "00000",
+  "ghosts": "00000",
+  "spots": [
+   {
+    "visible": true,
+    "removed": false,
+    "left": 60.5627,
+    "top": 13.6443,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(200, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "laser off",
+  "status": "Phone connected (1)",
+  "calib": "Calibrated — 0.4% average error. Hold to laser.",
+  "body": "calibrated",
+  "markers": "00000",
+  "ghosts": "00000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": 60.5627,
+    "top": 13.6443,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(200, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "recalibrate",
+  "status": "Phone connected (1)",
+  "calib": "Point at marker 1/5 and tap Mark on the phone.",
+  "body": "",
+  "markers": "10000",
+  "ghosts": "00000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": 60.5627,
+    "top": 13.6443,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(200, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "mark 1",
+  "status": "Phone connected (1)",
+  "calib": "Point at marker 2/5 and tap Mark.",
+  "body": "",
+  "markers": "10000",
+  "ghosts": "10000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": 60.5627,
+    "top": 13.6443,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(200, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "mark 2",
+  "status": "Phone connected (1)",
+  "calib": "Point at marker 3/5 and tap Mark.",
+  "body": "",
+  "markers": "01000",
+  "ghosts": "11000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": 60.5627,
+    "top": 13.6443,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(200, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "mark 3",
+  "status": "Phone connected (1)",
+  "calib": "Point at marker 4/5 and tap Mark.",
+  "body": "",
+  "markers": "00100",
+  "ghosts": "11100",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": 60.5627,
+    "top": 13.6443,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(200, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "mark 4",
+  "status": "Phone connected (1)",
+  "calib": "Point at marker 5/5 and tap Mark.",
+  "body": "",
+  "markers": "00010",
+  "ghosts": "11110",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": 60.5627,
+    "top": 13.6443,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(200, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "mark 5",
+  "status": "Phone connected (1)",
+  "calib": "Calibrated — 0.4% average error. Hold to laser.",
+  "body": "calibrated",
+  "markers": "00001",
+  "ghosts": "00000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": 60.5627,
+    "top": 13.6443,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(200, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "recalibrated",
+  "status": "Phone connected (1)",
+  "calib": "Calibrated — 0.4% average error. Hold to laser.",
+  "body": "calibrated",
+  "markers": "00000",
+  "ghosts": "00000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": 60.5627,
+    "top": 13.6443,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(200, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "orphan mark",
+  "status": "Phone connected (1)",
+  "calib": "Point at marker 2/5 and tap Mark.",
+  "body": "",
+  "markers": "01000",
+  "ghosts": "10000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": 60.5627,
+    "top": 13.6443,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(200, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "phone 2",
+  "status": "Phone connected (2)",
+  "calib": "Point at marker 1/5 and tap Mark on the phone.",
+  "body": "",
+  "markers": "01000",
+  "ghosts": "00000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": 60.5627,
+    "top": 13.6443,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(200, 90%, 55%) 42%, transparent 72%)"
+   },
+   {
+    "visible": false,
+    "removed": false,
+    "left": null,
+    "top": null,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(100, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "phone 1 closed",
+  "status": "Phone connected (1)",
+  "calib": "Point at marker 1/5 and tap Mark on the phone.",
+  "body": "",
+  "markers": "10000",
+  "ghosts": "00000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": true,
+    "left": 60.5627,
+    "top": 13.6443,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(200, 90%, 55%) 42%, transparent 72%)"
+   },
+   {
+    "visible": false,
+    "removed": false,
+    "left": null,
+    "top": null,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(100, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "all closed",
+  "status": "Waiting for a phone to connect…",
+  "calib": "Not calibrated",
+  "body": "awaiting-connection",
+  "markers": "00000",
+  "ghosts": "00000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": true,
+    "left": 60.5627,
+    "top": 13.6443,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(200, 90%, 55%) 42%, transparent 72%)"
+   },
+   {
+    "visible": false,
+    "removed": true,
+    "left": null,
+    "top": null,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(100, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "sent1": [
+   {
+    "type": "calibration_point",
+    "index": 0
+   },
+   {
+    "type": "calibration_point",
+    "index": 1
+   },
+   {
+    "type": "calibration_point",
+    "index": 2
+   },
+   {
+    "type": "calibration_point",
+    "index": 3
+   },
+   {
+    "type": "calibration_point",
+    "index": 4
+   },
+   {
+    "type": "calibration_done",
+    "rms": 0.00405038682624417
+   },
+   {
+    "type": "calibration_point",
+    "index": 0
+   },
+   {
+    "type": "calibration_point",
+    "index": 1
+   },
+   {
+    "type": "calibration_point",
+    "index": 2
+   },
+   {
+    "type": "calibration_point",
+    "index": 3
+   },
+   {
+    "type": "calibration_point",
+    "index": 4
+   },
+   {
+    "type": "calibration_done",
+    "rms": 0.00405038682624417
+   },
+   {
+    "type": "calibration_point",
+    "index": 0
+   },
+   {
+    "type": "calibration_point",
+    "index": 1
+   }
+  ],
+  "sent2": [
+   {
+    "type": "calibration_point",
+    "index": 0
+   }
+  ]
+ }
+]

@@ -260,6 +260,7 @@ window.onload = function() {
             color: color,
             group: new THREE.Object3D(),
             spotElement: makeSpot(color),
+            outputMode: 'laser', // key into outputSinks
             calibrationState: 'calibrating',
             calibration: null,
             calibrated: false,
@@ -362,30 +363,57 @@ window.onload = function() {
         });
     }
 
-    function updateLaserSpots() {
+    // --- Pointer pipeline -------------------------------------------------
+    // Each frame, per clone: decide whether it is actively pointing, compute
+    // the normalized page position it points at, then hand that position to
+    // the clone's output sink. The mapping math is identical for every sink;
+    // sinks only decide how a position is shown (DOM laser spot, OS cursor…).
+
+    // Pointing direction in the frame the calibration was fitted in.
+    function getPointingDirection(clone) {
+        return upLocal.clone().applyQuaternion(clone.group.quaternion);
+    }
+
+    // Normalized page position, or null when unmappable or off the page.
+    function computePointerUv(clone) {
+        var uv = mapDirectionToPage(clone.calibration, getPointingDirection(clone));
+        if (!uv || uv.x < -0.01 || uv.x > 1.01 || uv.y < -0.01 || uv.y > 1.01) {
+            return null;
+        }
+        return uv;
+    }
+
+    // Whether the clone currently wants its pointer shown. Expires the laser
+    // heartbeat as a side effect.
+    function isPointerActive(clone, now) {
+        if (clone.laserOn && now - clone.lastLaserOn > LASER_TIMEOUT_MS) {
+            clone.laserOn = false;
+        }
+        return clone.calibrated && clone.laserOn;
+    }
+
+    // Output sinks. update(clone, uv) receives a position, or null to hide.
+    var outputSinks = {
+        laser: {
+            update: function(clone, uv) {
+                if (!uv) {
+                    clone.spotElement.classList.remove('visible');
+                    return;
+                }
+                clone.spotElement.style.left = (uv.x * 100) + '%';
+                clone.spotElement.style.top = (uv.y * 100) + '%';
+                clone.spotElement.classList.add('visible');
+            }
+        }
+    };
+
+    function updatePointers() {
         var now = Date.now();
 
         Object.values(clones).forEach(function(clone) {
-            if (clone.laserOn && now - clone.lastLaserOn > LASER_TIMEOUT_MS) {
-                clone.laserOn = false;
-            }
-
-            if (!clone.calibrated || !clone.laserOn) {
-                clone.spotElement.classList.remove('visible');
-                return;
-            }
-
-            var direction = upLocal.clone().applyQuaternion(clone.group.quaternion);
-            var uv = mapDirectionToPage(clone.calibration, direction);
-
-            if (!uv || uv.x < -0.01 || uv.x > 1.01 || uv.y < -0.01 || uv.y > 1.01) {
-                clone.spotElement.classList.remove('visible');
-                return;
-            }
-
-            clone.spotElement.style.left = (uv.x * 100) + '%';
-            clone.spotElement.style.top = (uv.y * 100) + '%';
-            clone.spotElement.classList.add('visible');
+            var sink = outputSinks[clone.outputMode] || outputSinks.laser;
+            var uv = isPointerActive(clone, now) ? computePointerUv(clone) : null;
+            sink.update(clone, uv);
         });
     }
 
@@ -488,7 +516,7 @@ window.onload = function() {
     function animate() {
         requestAnimationFrame(animate);
         updateCalibrationVisuals(performance.now());
-        updateLaserSpots();
+        updatePointers();
     }
     animate();
 };
