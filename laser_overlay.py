@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Transparent macOS overlay launcher for the laser3 phone laser pointer.
+"""Transparent overlay launcher (macOS and Windows) for the phone laser pointer.
 
 The WebView runs the existing host logic unchanged. Python only:
   * serves this directory on 127.0.0.1 for the WebView,
   * opens a frameless/transparent always-on-top window,
-  * makes that window click-through and present on all spaces.
+  * makes that window click-through (see overlay_native.py for the per-OS
+    window flags).
 
 The phone client must be reachable at an HTTPS URL, because the Device
 Orientation API requires a secure context.
@@ -19,6 +20,8 @@ import sys
 import threading
 from pathlib import Path
 from urllib.parse import quote, urlparse
+
+import overlay_native
 
 APP_DIR = Path(__file__).resolve().parent
 CONFIG_PATH = APP_DIR / "desktop-config.json"
@@ -46,7 +49,7 @@ def load_config():
 
 def parse_args(config):
     parser = argparse.ArgumentParser(
-        description="Run the phone laser pointer as a transparent macOS overlay."
+        description="Run the phone laser pointer as a transparent desktop overlay."
     )
     parser.add_argument(
         "--phone-url",
@@ -63,9 +66,25 @@ def parse_args(config):
         "--screensaver-level",
         action="store_true",
         default=bool(config.get("screensaver_level", False)),
-        help="Use an even higher window level (helps over some fullscreen apps)",
+        help="macOS: use an even higher window level (helps over some fullscreen apps)",
+    )
+    parser.add_argument(
+        "--win-transparency",
+        choices=overlay_native.WIN_TRANSPARENCY_MODES,
+        default=config.get("win_transparency", "dwm"),
+        help="Windows: how the overlay is made see-through (default: dwm; "
+             "try colorkey if the overlay shows a solid background)",
+    )
+    parser.add_argument(
+        "--test-pattern",
+        action="store_true",
+        help="Show a transparency/click-through test page instead of the laser "
+             "host (no phone needed)",
     )
     args = parser.parse_args()
+
+    if args.test_pattern:
+        return args
 
     if not args.phone_url:
         parser.error(
@@ -79,47 +98,10 @@ def parse_args(config):
     return args
 
 
-def configure_native_window(window, args):
-    try:
-        import AppKit
-    except ImportError:
-        print(
-            "AppKit is unavailable; running without native overlay tweaks.",
-            file=sys.stderr,
-        )
-        return
-
-    native = window.native
-    native.setOpaque_(False)
-    native.setHasShadow_(False)
-    native.setBackgroundColor_(AppKit.NSColor.clearColor())
-
-    screensaver_level = getattr(AppKit, "NSScreenSaverWindowLevel", None)
-    level = screensaver_level if args.screensaver_level and screensaver_level else AppKit.NSStatusWindowLevel
-    native.setLevel_(level)
-
-    # Let clicks pass through to whatever is underneath the overlay.
-    native.setIgnoresMouseEvents_(True)
-
-    # Appear over fullscreen spaces and stay put when spaces switch.
-    behavior = (
-        AppKit.NSWindowCollectionBehaviorCanJoinAllSpaces
-        | AppKit.NSWindowCollectionBehaviorStationary
-        | AppKit.NSWindowCollectionBehaviorIgnoresCycle
-    )
-    native.setCollectionBehavior_(behavior)
-
-    screens = AppKit.NSScreen.screens()
-    if screens and 0 <= args.display < len(screens):
-        native.setFrame_display_(screens[args.display].frame(), True)
-
-    # Show without stealing focus from the app underneath.
-    native.orderFrontRegardless()
-
-
 def main():
     config = load_config()
     args = parse_args(config)
+    overlay_native.prepare_process()
 
     try:
         import webview
@@ -132,14 +114,20 @@ def main():
         port = httpd.server_address[1]
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
 
-        overlay_url = (
-            "http://127.0.0.1:{}/host-overlay.html?phone={}".format(
-                port, quote(args.phone_url, safe="")
+        if args.test_pattern:
+            overlay_url = "http://127.0.0.1:{}/overlay-test.html".format(port)
+            print("Showing the overlay test pattern on display {}. Close with Ctrl+C."
+                  .format(args.display))
+        else:
+            overlay_url = (
+                "http://127.0.0.1:{}/host-overlay.html?phone={}".format(
+                    port, quote(args.phone_url, safe="")
+                )
             )
-        )
-
-        print("Laser overlay running on display {}.".format(args.display))
-        print("Phone client: {}".format(args.phone_url))
+            print("Laser overlay running on display {}.".format(args.display))
+            print("Phone client: {}".format(args.phone_url))
+        if overlay_native.IS_WINDOWS:
+            print("Windows transparency mode: {}".format(args.win_transparency))
 
         window = webview.create_window(
             "Phone Laser Overlay",
@@ -155,8 +143,18 @@ def main():
             background_color="#000000",
         )
 
-        window.events.before_show += lambda: configure_native_window(window, args)
+        overlay_native.configure_window(window, args)
         window.events.closed += httpd.shutdown
+
+        if overlay_native.IS_WINDOWS and not overlay_native.win_webview2_version():
+            # pywebview silently falls back to legacy MSHTML, which cannot run
+            # WebRTC: the overlay would just sit on "Starting PeerJS…".
+            print(
+                "Warning: the Microsoft Edge WebView2 Runtime was not found. "
+                "Install it from https://developer.microsoft.com/microsoft-edge/webview2/ "
+                "if the overlay stays blank or never shows a QR code.",
+                file=sys.stderr,
+            )
 
         webview.start()
 

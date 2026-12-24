@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Overlay transparency test</title>
+    <style>
+        html, body {
+            margin: 0;
+            height: 100%;
+            background: transparent;
+            overflow: hidden;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+        .card {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: min(560px, 80vw);
+            padding: 22px 26px;
+            border-radius: 16px;
+            background: rgba(8, 13, 22, 0.55); /* half transparent on purpose */
+            color: #f3f6fb;
+            line-height: 1.45;
+        }
+        .card h1 { margin: 0 0 10px; font-size: 20px; }
+        .card ol { margin: 0; padding-left: 20px; }
+        .dot {
+            position: absolute;
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+        }
+        .corner {
+            position: absolute;
+            width: 40px;
+            height: 40px;
+            border: 3px solid #ffd166;
+        }
+    </style>
+</head>
+<body>
+    <div class="corner" style="left:0;top:0;border-right:none;border-bottom:none"></div>
+    <div class="corner" style="right:0;top:0;border-left:none;border-bottom:none"></div>
+    <div class="corner" style="left:0;bottom:0;border-right:none;border-top:none"></div>
+    <div class="corner" style="right:0;bottom:0;border-left:none;border-top:none"></div>
+
+    <div class="card">
+        <h1>Overlay transparency test</h1>
+        <ol>
+            <li>You should see your desktop / other windows <strong>around</strong> this card
+                and faintly <strong>through</strong> it.</li>
+            <li>The yellow corner marks should sit exactly in the corners of the chosen display.</li>
+            <li>Click or scroll anywhere, even on this card: it must reach the window underneath.</li>
+            <li>The coloured dots should glow softly, with no black or grey box around them.</li>
+            <li>This window should not appear in the taskbar or in Alt-Tab.</li>
+        </ol>
+        <p id="info"></p>
+    </div>
+
+    <script>
+        var colors = ['#ff4d6d', '#4de3d0', '#ffd166', '#6ad7ff'];
+        var spots = [[0.2, 0.25], [0.8, 0.25], [0.2, 0.75], [0.8, 0.75]];
+        spots.forEach(function(p, i) {
+            var d = document.createElement('div');
+            d.className = 'dot';
+            d.style.left = (p[0] * 100) + '%';
+            d.style.top = (p[1] * 100) + '%';
+            d.style.background = 'radial-gradient(circle, #fff 0 16%, ' + colors[i] + ' 42%, transparent 72%)';
+            d.style.boxShadow = '0 0 22px 8px ' + colors[i];
+            document.body.appendChild(d);
+        });
+        function info() {
+            document.getElementById('info').textContent =
+                'Viewport ' + innerWidth + '×' + innerHeight + ' CSS px, devicePixelRatio ' + devicePixelRatio;
+        }
+        info();
+        addEventListener('resize', info);
+    </script>
+</body>
+</html>
