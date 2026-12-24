@@ -1,5 +1,6 @@
 {
   "phone_url": "https://your-project.firebaseapp.com/laser3/phone.html",
   "display": 0,
-  "screensaver_level": false
+  "screensaver_level": false,
+  "win_transparency": "dwm"
 }

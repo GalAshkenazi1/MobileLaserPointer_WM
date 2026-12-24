@@ -6,8 +6,9 @@ Context for future agents. Read this before changing anything.
 
 A phone-as-laser-pointer toy. The phone streams device orientation to a host; the
 host maps that orientation onto a browser page and draws a glowing spot. The host
-can run in a browser tab or as a transparent always-on-top macOS overlay so the
-spot appears over other apps (e.g. presentations).
+can run in a browser tab or as a transparent always-on-top overlay (macOS and
+Windows) so the spot appears over other apps (e.g. presentations). In the overlay,
+clicker mode drives the OS mouse cursor instead of the spot.
 
 It is a **static app**: relative paths, user self-hosts, no build step. All
 third-party code is vendored in `vendor/` (three.js, PeerJS, qrcode.js, NoSleep.js).
@@ -20,8 +21,13 @@ third-party code is vendored in `vendor/` (three.js, PeerJS, qrcode.js, NoSleep.
 | `index.html` | Normal browser host page |
 | `host-overlay.html` | Overlay host page (`body.overlay`): transparent, compact panel, big QR |
 | `phone.html`, `phone.js`, `phone.css` | Phone controller (OrientationEvents, calibration UI, hue wheel) |
-| `laser_overlay.py` | macOS launcher: local HTTP server + pywebview + Cocoa overlay flags |
+| `laser_overlay.py` | Desktop launcher: local HTTP server + pywebview window + js_api |
+| `overlay_native.py` | Per-OS window flags (AppKit / Win32), monitor and window rects |
+| `mouse_backend.py` | Clicker mode: `MouseApi` js_api, Quartz / SendInput backends, watchdog |
+| `overlay-test.html` | `--test-pattern` page for checking transparency and click-through |
 | `desktop-config.example.json`, `requirements-desktop.txt` | Desktop config/dependency |
+| `tests/` | Headless tests, `sh tests/run_all.sh` (see Verification) |
+| `docs/plan.md` | Plan and design notes for pause, Windows and clicker |
 | `README.md` | User-facing instructions |
 
 ## Architecture / data flow
@@ -36,9 +42,21 @@ third-party code is vendored in `vendor/` (three.js, PeerJS, qrcode.js, NoSleep.
 - Messages (JSON strings):
   - phone → host: `{color}`, orientation `{alpha,beta,gamma,dt_ms}`,
     `{type:'calibration_mark'}`, `{type:'recalibrate'}`, `{type:'set_color',color}`,
-    `{type:'laser_on'}` (200 ms heartbeat), `{type:'laser_off'}`,
-    `{type:'reset_mirror'}` (compat only, no UI).
-  - host → phone: `{type:'calibration_point',index}`, `{type:'calibration_done',rms}`.
+    `{type:'laser_on'}` (200 ms heartbeat = "pointer active", laser or cursor),
+    `{type:'laser_off'}`, `{type:'reset_mirror'}` (compat only, no UI),
+    `{type:'pause'}`, `{type:'resume_mark',id}`, `{type:'mode',mode:'laser'|'mouse'}`,
+    `{type:'btn',button:'left'|'right',down}`, `{type:'scroll',lines}`.
+  - host → phone: `{type:'host_info',features:{pause,mouse}}` (on connect, and
+    again when the pywebview api appears), `{type:'calibration_point',index}`,
+    `{type:'calibration_done',rms}`, `{type:'paused'}`, `{type:'resumed'}`,
+    `{type:'mode',mode,message}` (the mode actually in effect + refusal reason).
+- **Version skew is handled additively.** The phone only shows controls named in
+  `host_info.features`, so a new phone on an old host never sends pause/mode
+  messages. The host ignores any `type` it does not know (it used to treat
+  unknown messages as orientation packets). Old phones ignore unknown host
+  messages already.
+- `pause`, `resume_mark` and `mode` are resent by the phone every 400 ms until
+  acked (`paused` / `resumed` / `mode`), like the recalibrate safety net.
 
 ## Orientation math — DO NOT CHANGE
 
@@ -93,6 +111,64 @@ hidden and Mark taps did nothing. Causes/handling:
   starting calibration on an orphan Mark; the phone resends `recalibrate` every
   600 ms until the host replies with `calibration_point`.
 
+## Put-down pause / resume
+
+- Why: after a put-down the fused orientation's yaw drifts (no absolute
+  heading) and the impact can disturb pitch. The homography is still valid; all
+  directions are off by about the same rotation.
+- Host state per clone: `paused`, `referenceCenterDir` (direction of calibration
+  sample #5, the centre), `correction` (quaternion, identity until a resume),
+  `lastResumeId`.
+- `getPointingDirection()` = raw direction × `correction`, applied *after* the
+  reference orientation math and *before* `mapDirectionToPage()`. The
+  orientation math itself is untouched.
+- `computeResumeCorrection()` = yaw about world-vertical (vertical in the
+  baseline-relative frame is `initial⁻¹ · (0,0,1)`), then the minimal rotation
+  (a pure pitch, since both directions then share a vertical plane). The
+  minimal rotation alone would add roll and tilt the mapping around the centre.
+  Pure yaw drift is corrected exactly (harness: 0.0000%); 4° pitch + 40° yaw
+  within 0.61% of the page.
+- `resume_mark` carries an id; a resend with an already-applied id is only
+  re-acked, otherwise a late resend would re-anchor to wherever the phone points
+  by then. A resume without a preceding pause is accepted (lost pause message).
+- While paused the overlay keeps `body.calibrated` (panel stays hidden) and adds
+  `body.paused`, which shows only the centre marker in teal.
+- Phone auto-pause: `createPutDownDetector()` in `phone.js`, thresholds in
+  `PUTDOWN`. Fires when still (rotation < 2.5°/s, linear accel < 0.8 m/s²) for
+  500 ms within 1.5 s of an impact (> 12 m/s²), or when flat and *very* still
+  (< 0.8°/s) for 1.5 s. Gravity is low-pass estimated when a device reports no
+  gravity-free acceleration. 2 s grace after resume. Never fires while a hold
+  button is pressed. **Thresholds are first guesses — tune on real phones**
+  (`tests/putdown_detector_test.js` has the synthetic cases).
+- Motion permission is requested *after* orientation is granted: on iOS they
+  are one permission, so this cannot disturb the critical orientation prompt.
+
+## Clicker mode
+
+- Same mapping as the laser; `outputSinks.mouse` replaces the DOM spot.
+  Pipeline in `host.js`: `isPointerActive` → `computePointerUv` → sink.
+- Mouse mode only (laser stays raw, by request): One-Euro smoothing
+  (`MOUSE_SMOOTHING`, `?mouse_smoothing=0` disables) and a 150 ms freeze after
+  each press/release (`MOUSE_CLICK_FREEZE_MS`).
+- The cursor follows while the phone holds Move, Left or Right (heartbeat =
+  `laser_on`). Absolute pointing makes "release Move, press Left" land in place.
+- One owner phone (`mouse.owner`). Buttons released on heartbeat lapse, pause,
+  recalibrate, mode switch and disconnect; Python also has a 1.5 s watchdog and
+  releases on window close.
+- **Ordering:** pywebview may run js_api calls on separate threads, so JS keeps at
+  most one `mouse_frame(u, v, events)` in flight and batches the newest position
+  plus queued events in order. Never call the api from elsewhere without
+  keeping this invariant (a reordered button-up would leave a button stuck).
+- Python maps `(u,v)` onto the overlay window's **real** rect
+  (`overlay_native.overlay_rect()`), not the display's: macOS keeps the window
+  below the menu bar (Y=25, bottom 25 px off-screen), which calibration absorbs
+  for the laser but would offset the cursor.
+- macOS: Quartz `CGEventPost`; dragged events while a button is held; click
+  state set for double-clicks (`ClickCounter`); Accessibility checked on every
+  mode request, prompting once. Windows: `SendInput` absolute over the virtual
+  desktop; UIPI blocks input into elevated apps (no error is reported).
+- Dependencies: none new — pywebview already brings pyobjc Quartz / pythonnet.
+
 ## Desktop overlay (`laser_overlay.py`)
 
 - Serves the app directory on `127.0.0.1` with a stdlib threading HTTP server.
@@ -104,6 +180,29 @@ hidden and Mark taps did nothing. Causes/handling:
   `CanJoinAllSpaces | Stationary | IgnoresCycle`, frame to selected display,
   `orderFrontRegardless()` (does not steal focus).
 - Fullscreen-app coverage is limited and accepted for now.
+- Native code lives in `overlay_native.py`; `before_show` runs synchronously on
+  the GUI thread (safe for AppKit / WinForms), other pywebview events on worker
+  threads (Windows: only plain Win32 calls on the saved hwnd there).
+
+### Windows
+
+- pywebview's `transparent=True` on Windows only makes the WebView2 background
+  transparent; the top-level form is not see-through by itself. We add:
+  per-monitor-v2 DPI awareness (`prepare_process`, before pywebview's own
+  `SetProcessDPIAware`), ex-styles `LAYERED|TRANSPARENT|TOOLWINDOW|NOACTIVATE`
+  minus `APPWINDOW` (click-through, no taskbar/Alt-Tab), and per-pixel alpha via
+  `DwmEnableBlurBehindWindow` with an empty region + black form background
+  (`--win-transparency dwm`, Tauri's technique). Fallback `colorkey` keys out
+  RGB(1,0,1) (glow gets a dark fringe); `none` = pywebview defaults.
+- Placement: `SetWindowPos(HWND_TOPMOST, monitor rect, NOACTIVATE)` in
+  `before_show`, again after the first Show (WinForms re-centres the form), and
+  every 2 s (re-asserts topmost, re-places only if moved).
+- pywebview silently falls back to MSHTML if the WebView2 Runtime is missing
+  (no WebRTC there); the launcher checks the registry and warns.
+- pywebview's transparent-window hack calls `form.Activate()` once on the first
+  navigation, so the overlay may take focus once at startup.
+- **Status: written and unit-tested against a fake Win32 API, not yet run on
+  Windows.** Check with `--test-pattern` first.
 
 Run:
 
@@ -117,9 +216,19 @@ python3 laser_overlay.py --phone-url https://your-project.firebaseapp.com/laser3
 - After changing phone files, **redeploy** `phone.html`, `phone.js`, `phone.css` to
   Firebase; the host can be cached, so **restart the overlay launcher** after
   `host.js`/`host.css` changes.
-- Verification used so far: `node --check` on JS, DOM-id cross-checks, homography
-  reproduction, static-server HTTP 200 smoke tests, Python `py_compile`, CLI
-  validation, and a stubbed host state-machine harness covering connect →
-  calibrate → recalibrate → lost-message recovery.
+- Verification: `sh tests/run_all.sh` runs everything below (Node + stdlib
+  Python only):
+  - `tests/host_harness.js`: loads `host.js` with stubbed DOM/PeerJS/pywebview
+    and plays scripted sessions; `--check` compares each scenario's trace with
+    `tests/host_harness.<name>.expected.json` and fails on any `check()`.
+    Scenarios: `basic` (connect → calibrate → laser → recalibrate → disconnect),
+    `pause` (drift correction, acks, duplicates), `mouse` (clicker). After an
+    intended behaviour change, inspect the diff, then
+    `node tests/host_harness.js <name> --update`.
+  - `tests/putdown_detector_test.js`, `tests/phone_flow_test.js`: phone logic.
+  - `tests/test_overlay_native.py`, `tests/test_mouse_backend.py`: launcher,
+    window flags (Win32 via a recording fake), mouse API ordering/watchdog.
+  - Also used: DOM-id cross-checks between JS and HTML; a real pywebview bridge
+    run on macOS (nested event lists arrive intact; calls return thenables).
 - No credentials are stored here; the phone client's Firebase URL is supplied at
   runtime.

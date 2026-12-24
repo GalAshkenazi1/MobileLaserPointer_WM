@@ -95,3 +95,18 @@ Constraints from DEVLOG.md that we keep: the orientation math (`euler2quaternion
 - Stubbed host state-machine harness (DEVLOG already uses one), extended with: calibrate → pause → resume_mark → correct mapping; lost messages; disconnect while a button is held → release.
 - Unit check of the re-center math: rotate the calibration samples by a synthetic yaw offset, apply a 1-point resume, and confirm the mapped centre returns to (0.5, 0.5) with corners within the original RMS.
 - Manual on real devices (iPhone and Android): put-down detection rate and false positives; re-center accuracy; laser and clicker over PowerPoint on macOS and Windows; 100/150% scaling; second monitor; macOS Accessibility prompt.
+
+---
+
+## Implementation status (2026-12-24)
+
+All five steps are implemented and committed, one commit per step. Departures from the plan above:
+
+- **Clicker heartbeat:** reuses the existing `laser_on` / `laser_off` messages ("pointer active") instead of a new `mouse_move_on`. The cursor follows while Move, Left or Right is held.
+- **Mouse injection:** native APIs (Quartz on macOS, `SendInput` on Windows) instead of pynput. pywebview already depends on the needed bridges, so there's no new dependency.
+- **Ordering:** JS sends one `mouse_frame(u, v, events)` at a time, not separate move/button/scroll calls, because pywebview may run calls on separate threads.
+- **Windows transparency:** pywebview doesn't make the form see-through on its own. The launcher adds DWM per-pixel alpha (`--win-transparency dwm`), with `colorkey` and `none` as fallbacks, plus a `--test-pattern` page.
+- **Resume:** has an id, so a late resend can't re-anchor. The 2-point resume was not built; add it only if 1-point proves insufficient.
+- **Not done:** `desktop-config.json` is still tracked in git (item 12). Ask the project owner.
+
+See `docs/test-checklist.md` for the manual tests that are still needed.

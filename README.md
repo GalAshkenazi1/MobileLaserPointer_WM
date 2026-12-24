@@ -15,9 +15,14 @@ server.
 - `host.js`, `phone.js` — connection, orientation, and calibration logic.
 - `host.css`, `phone.css` — styling.
 - `vendor/` — three.js, PeerJS, qrcode.js, NoSleep.js.
-- `host-overlay.html` — transparent host page used by the macOS desktop launcher.
-- `laser_overlay.py` — Python launcher for the macOS overlay.
+- `host-overlay.html` — transparent host page used by the desktop launcher.
+- `laser_overlay.py` — Python launcher for the desktop overlay (macOS and Windows).
+- `overlay_native.py` — per-OS window flags (transparent, on top, click-through).
+- `mouse_backend.py` — OS mouse control for clicker mode.
+- `overlay-test.html` — transparency/click-through test page (`--test-pattern`).
 - `desktop-config.example.json` — example desktop configuration.
+- `tests/` — headless tests (`sh tests/run_all.sh`).
+- `docs/plan.md` — design notes for pause/resume, Windows and clicker mode.
 
 ## Use
 
@@ -34,6 +39,31 @@ server.
    **Recalibrate** any time the phone setup changes. Tap **Change laser color**
    at any time to open a hue wheel; drag around it to pick a color. The phone
    background and the host spot/glow update together as you choose.
+7. To put the phone down without losing calibration, tap **Pause** (or just
+   put it down: **Auto-pause** notices a put-down). The laser hides and only
+   the centre target shows. Pick the phone up, point at the centre target and
+   tap **Resume**; one tap corrects the drift a put-down causes.
+8. With the desktop launcher, **Switch to clicker** turns the phone into a
+   mouse: see [Clicker mode](#clicker-mode).
+
+## Put-down pause
+
+Putting a phone down jolts its orientation sensors and lets its heading drift,
+so afterwards every direction is off by roughly the same rotation. The
+calibration itself is still good, so instead of recalibrating:
+
+- **Pause** stops the laser (and the clicker) and shows only the centre
+  target. The overlay panel stays hidden, so nothing pops up during a talk.
+- **Auto-pause** (on by default, toggle on the phone; remembered) pauses when
+  the phone goes still right after an impact, or lies flat and very still for
+  1.5 s. A hand is never that still, so pointing does not trigger it. A gentle
+  put-down on its side, with no jolt, is not detected: use the button. It
+  needs motion-sensor access; without it the button still works.
+- **Resume**: point at the centre target and tap. The host computes the
+  rotation that brings the current direction back to the one recorded when the
+  centre was calibrated (a turn about the vertical, then a tilt, so no
+  sideways roll is introduced) and applies it before the calibrated mapping.
+  **Recalibrate** clears it.
 
 There is no reset button. Absolute orientation matching isn't used — the
 calibration itself defines the mapping from phone orientation to page position.
@@ -93,17 +123,22 @@ The original game logic (mirrors, laser reflections, levels) is not used. The
 calibration maps orientation directly to page coordinates rather than to a 3D
 surface.
 
-## macOS desktop overlay
+## Desktop overlay (macOS and Windows)
 
 `laser_overlay.py` runs the same host logic in a transparent, frameless,
 always-on-top, click-through WebView window, so the laser spot can appear over
-other apps.
+other apps. It also enables [clicker mode](#clicker-mode).
 
 1. Install the desktop dependency:
 
    ```sh
    python3 -m pip install -r requirements-desktop.txt
    ```
+
+   On Windows use `py -m pip install -r requirements-desktop.txt` (and `py`
+   instead of `python3` below). Windows also needs the Microsoft Edge WebView2
+   Runtime, which Windows 11 already includes; the launcher warns if it is
+   missing.
 
 2. Tell the launcher where your HTTPS phone client is hosted. Any of these work:
 
@@ -121,7 +156,8 @@ other apps.
    {
      "phone_url": "https://your-project.firebaseapp.com/laser3/phone.html",
      "display": 0,
-     "screensaver_level": false
+     "screensaver_level": false,
+     "win_transparency": "dwm"
    }
    ```
 
@@ -138,8 +174,58 @@ other apps.
 Useful options:
 
 - `--display N` chooses which monitor the overlay covers (`0` is the main display).
-- `--screensaver-level` raises the window level further if the overlay is hidden
-  by a particular fullscreen app.
+- `--screensaver-level` (macOS) raises the window level further if the overlay
+  is hidden by a particular fullscreen app.
+- `--win-transparency dwm|colorkey|none` (Windows) picks how the window is made
+  see-through. `dwm` (default) gives a soft glow; if the overlay shows a solid
+  black or grey background instead of your desktop, try `colorkey` (the glow
+  then gets a dark edge).
+- `--test-pattern` shows a test page instead of the laser host: no phone
+  needed. Use it to check that the overlay is see-through, sits in the corners
+  of the chosen display, lets clicks through, and stays out of the taskbar.
+- `--no-clicker` disables clicker mode.
 
 The launcher serves this directory on `127.0.0.1` only. The phone still needs
 internet access for PeerJS signaling, and the phone page must be HTTPS.
+
+## Clicker mode
+
+With the desktop launcher, the phone can drive the real mouse cursor instead of
+the laser spot. Pointing works exactly like the laser (same calibration, same
+pause/resume); only the output changes.
+
+- On the phone, tap **Switch to clicker** (it appears only when the host can
+  move the mouse, i.e. in the desktop launcher, not in a browser tab).
+- Hold **Move** to steer the cursor. Holding **Left** or **Right** also steers,
+  so press-and-move drags. Because pointing is absolute, letting go of Move and
+  pressing Left keeps the cursor where it was.
+- Drag on the **⇕** strip to scroll (drag up scrolls the content down, like a
+  touchscreen).
+- The cursor is lightly smoothed (mouse mode only, so small targets can be
+  hit) and holds still for 150 ms around each press and release, because
+  tapping tilts the phone. Add `?mouse_smoothing=0` to the host URL to turn
+  smoothing off.
+- Buttons are released automatically when the phone pauses, loses focus,
+  disconnects or stops sending its heartbeat.
+- One phone at a time can use clicker mode.
+
+Permissions:
+
+- **macOS**: mouse control needs Accessibility permission for the app that runs
+  the launcher (Terminal, iTerm, VS Code…): System Settings › Privacy &
+  Security › Accessibility. macOS asks the first time you switch to clicker;
+  until it is granted the phone shows how to fix it and stays in laser mode.
+- **Windows**: no permission is needed, but Windows does not let a normal
+  program click into apps running as administrator.
+
+## Tests
+
+```sh
+sh tests/run_all.sh
+```
+
+Runs headless tests with Node and Python, no packages needed: a host test that
+drives `host.js` through scripted sessions (`node tests/host_harness.js --check`),
+the put-down detector, the phone UI flow, and the Python launcher, window flags
+and mouse backend. The Windows window and mouse code is tested against a
+recording fake of the Win32 API; it still needs a run on real Windows.
