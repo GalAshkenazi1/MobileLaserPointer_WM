@@ -87,7 +87,9 @@ function runPhone() {
             }
         },
         windowListeners,
-        flush: () => new Promise(r => setImmediate(r))
+        flush: () => new Promise(r => setImmediate(r)),
+        body: document.body,
+        fireWindow: evt => (windowListeners[evt] || []).forEach(fn => fn({}))
     };
 }
 
@@ -170,6 +172,107 @@ function expect(name, ok, detail) {
     // host_info arriving after calibration_done still reveals pause.
     p.host({ type: 'host_info', features: { pause: true } });
     expect('late host_info reveals pause', p.visible('pause'));
+
+    // --- Clicker mode.
+    p = runPhone();
+    await p.flush();
+    const ev = extra => Object.assign({ preventDefault() {}, pointerId: 1 }, extra);
+    const since = i => p.sent().slice(i);
+    const types = list => list.map(m => m.type + (m.type === 'btn' ? ':' + m.button + ':' + (m.down ? 'down' : 'up') : '') +
+        (m.type === 'scroll' ? ':' + m.lines : '') + (m.type === 'mode' ? ':' + m.mode : ''));
+
+    p.host({ type: 'host_info', features: { pause: true, mouse: false } });
+    p.host({ type: 'calibration_point', index: 0 });
+    p.host({ type: 'calibration_done', rms: 0.01 });
+    expect('no mouse feature: no mode toggle', !p.visible('mode_toggle'));
+    p.host({ type: 'host_info', features: { pause: true, mouse: true } });
+    expect('mouse feature: mode toggle shown', p.visible('mode_toggle') &&
+        p.el('mode_toggle').textContent === 'Switch to clicker');
+
+    let mark = p.sent().length;
+    p.el('mode_toggle').fire('click');
+    p.advance(500);
+    expect('mode request resent until acked', types(since(mark)).filter(t => t === 'mode:mouse').length > 1,
+        types(since(mark)));
+    p.host({ type: 'mode', mode: 'mouse', message: '' });
+    expect('clicker layout shown', p.body.classList.contains('clicker-mode') && !p.visible('hold_laser') &&
+        !p.visible('change_color') && p.el('mode_toggle').textContent === 'Switch to laser');
+    mark = p.sent().length;
+    p.advance(2000);
+    expect('mode resends stop after ack', !types(since(mark)).includes('mode:mouse'));
+
+    // Move hold, then Left while moving.
+    mark = p.sent().length;
+    p.el('hold_move').fire('pointerdown', ev());
+    expect('move hold starts heartbeat, no button', JSON.stringify(types(since(mark))) === '["laser_on"]');
+    p.el('btn_left').fire('pointerdown', ev({ pointerId: 2 }));
+    p.el('btn_left').fire('pointerup', ev({ pointerId: 2 }));
+    p.el('btn_left').fire('lostpointercapture', ev({ pointerId: 2 }));
+    expect('left click while moving', JSON.stringify(types(since(mark))) ===
+        '["laser_on","btn:left:down","btn:left:up"]', types(since(mark)));
+    p.advance(1000);
+    expect('heartbeat continues while holding', types(since(mark)).filter(t => t === 'laser_on').length >= 5);
+    p.el('hold_move').fire('pointerup', ev());
+    expect('releasing the last hold sends laser_off', types(since(mark)).slice(-1)[0] === 'laser_off');
+
+    // Left alone: heartbeat + down, up + laser_off.
+    mark = p.sent().length;
+    p.el('btn_left').fire('pointerdown', ev());
+    p.el('btn_left').fire('pointerup', ev());
+    expect('left alone', JSON.stringify(types(since(mark))) ===
+        '["laser_on","btn:left:down","btn:left:up","laser_off"]', types(since(mark)));
+
+    // Right.
+    mark = p.sent().length;
+    p.el('btn_right').fire('pointerdown', ev());
+    p.el('btn_right').fire('pointercancel', ev());
+    expect('right press, cancel releases', JSON.stringify(types(since(mark))) ===
+        '["laser_on","btn:right:down","btn:right:up","laser_off"]', types(since(mark)));
+
+    // Scroll strip: 24 px per line, drag up = positive.
+    mark = p.sent().length;
+    p.el('scroll_strip').fire('pointerdown', ev({ clientY: 300 }));
+    p.el('scroll_strip').fire('pointermove', ev({ clientY: 250 })); // 50 px → 2 lines, 2 px carried
+    p.el('scroll_strip').fire('pointermove', ev({ clientY: 230 })); // 22 px carried → none
+    p.el('scroll_strip').fire('pointermove', ev({ clientY: 228 })); // 24 → 1
+    p.el('scroll_strip').fire('pointermove', ev({ clientY: 300 })); // -72 → -3
+    p.el('scroll_strip').fire('pointerup', ev());
+    p.el('scroll_strip').fire('pointermove', ev({ clientY: 100 })); // after release: ignored
+    expect('scroll lines', JSON.stringify(types(since(mark))) === '["scroll:2","scroll:1","scroll:-3"]',
+        types(since(mark)));
+
+    // Pause while holding Left releases it and hides the clicker.
+    p.el('btn_left').fire('pointerdown', ev());
+    mark = p.sent().length;
+    p.el('pause').fire('click');
+    expect('pause releases held button', JSON.stringify(types(since(mark)).slice(0, 2)) ===
+        '["btn:left:up","laser_off"]', types(since(mark)));
+    expect('paused hides clicker', !p.body.classList.contains('clicker-mode') && p.visible('resume'));
+    p.host({ type: 'paused' });
+    p.el('btn_left').fire('pointerdown', ev());
+    expect('buttons dead while paused', !types(since(mark)).includes('btn:left:down'));
+    p.el('resume').fire('click');
+    p.host({ type: 'resumed' });
+    expect('resume returns to clicker layout', p.body.classList.contains('clicker-mode'));
+
+    // Losing focus while holding releases.
+    p.el('btn_right').fire('pointerdown', ev());
+    mark = p.sent().length;
+    p.fireWindow('blur');
+    expect('blur releases held button', JSON.stringify(types(since(mark))) === '["btn:right:up","laser_off"]',
+        types(since(mark)));
+
+    // Back to laser.
+    p.el('mode_toggle').fire('click');
+    p.host({ type: 'mode', mode: 'laser', message: '' });
+    expect('back to laser layout', !p.body.classList.contains('clicker-mode') && p.visible('hold_laser') &&
+        p.visible('change_color'));
+
+    // Host refuses clicker (e.g. Accessibility not granted).
+    p.el('mode_toggle').fire('click');
+    p.host({ type: 'mode', mode: 'laser', message: 'Allow mouse control: System Settings' });
+    expect('refusal keeps laser and shows reason', p.visible('hold_laser') &&
+        /Allow mouse control/.test(p.el('status').textContent), p.el('status').textContent);
 
     process.exit(failures ? 1 : 0);
 })();

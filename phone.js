@@ -154,6 +154,11 @@ window.onload = function() {
     var pauseButton = document.getElementById('pause');
     var resumeButton = document.getElementById('resume');
     var autoPauseButton = document.getElementById('auto_pause');
+    var modeToggleButton = document.getElementById('mode_toggle');
+    var moveButton = document.getElementById('hold_move');
+    var leftButton = document.getElementById('btn_left');
+    var rightButton = document.getElementById('btn_right');
+    var scrollStrip = document.getElementById('scroll_strip');
     var status = document.getElementById('status');
     var hostId = window.location.hash.replace('#hid=', '');
 
@@ -166,6 +171,12 @@ window.onload = function() {
     var awaitingRecalibAck = false;
     var ackRetry = null;
     var resumeSeq = 0;
+    // 'laser' or 'mouse' (clicker), as confirmed by the host.
+    var outputMode = 'laser';
+    // Clicker holds: 'move', 'left', 'right'. While any is held the cursor
+    // follows the phone (same heartbeat as the laser).
+    var clickerHolds = {};
+    var clickerInterval = null;
     // Filled from the host's host_info; an older host sends none, so pause
     // controls stay hidden there.
     var hostFeatures = {};
@@ -330,6 +341,50 @@ window.onload = function() {
         }, 200);
     }
 
+    function clickerHolding() {
+        return Object.keys(clickerHolds).length > 0;
+    }
+
+    function clickerHoldStart(name, element) {
+        if (!calibrated || paused || outputMode !== 'mouse' || clickerHolds[name]) return;
+        var wasHolding = clickerHolding();
+        clickerHolds[name] = true;
+        element.classList.add('active');
+        // Heartbeat first, so the host is already following when a button
+        // press arrives.
+        if (!wasHolding) {
+            send({type: 'laser_on'});
+            clickerInterval = setInterval(function() { send({type: 'laser_on'}); }, 200);
+        }
+        if (name !== 'move') send({type: 'btn', button: name, down: true});
+    }
+
+    function clickerHoldEnd(name, element) {
+        if (!clickerHolds[name]) return;
+        delete clickerHolds[name];
+        element.classList.remove('active');
+        if (name !== 'move') send({type: 'btn', button: name, down: false});
+        if (!clickerHolding()) {
+            if (clickerInterval) {
+                clearInterval(clickerInterval);
+                clickerInterval = null;
+            }
+            send({type: 'laser_off'});
+        }
+    }
+
+    function releaseClicker() {
+        clickerHoldEnd('left', leftButton);
+        clickerHoldEnd('right', rightButton);
+        clickerHoldEnd('move', moveButton);
+    }
+
+    // Everything that makes the host point or press: laser and clicker.
+    function stopPointing() {
+        stopLaser();
+        releaseClicker();
+    }
+
     function show(button, visible) {
         button.style.display = visible ? 'block' : 'none';
     }
@@ -338,8 +393,10 @@ window.onload = function() {
         calibrated = false;
         paused = false;
         cancelAckRetry();
-        stopLaser();
+        stopPointing();
+        document.body.classList.remove('clicker-mode');
         show(laserButton, false);
+        show(modeToggleButton, false);
         show(recalibrateButton, false);
         show(pauseButton, false);
         show(resumeButton, false);
@@ -351,20 +408,29 @@ window.onload = function() {
     function enterReadyUi() {
         calibrated = true;
         paused = false;
-        stopLaser();
+        stopPointing();
+        var clicker = outputMode === 'mouse';
+        document.body.classList.toggle('clicker-mode', clicker);
         show(markButton, false);
         show(resumeButton, false);
-        show(laserButton, true);
+        show(laserButton, !clicker);
+        show(changeColorButton, !clicker);
+        show(modeToggleButton, !!hostFeatures.mouse);
+        modeToggleButton.textContent = clicker ? 'Switch to laser' : 'Switch to clicker';
         show(recalibrateButton, true);
         show(pauseButton, !!hostFeatures.pause);
         show(autoPauseButton, !!hostFeatures.pause);
-        status.textContent = 'Calibrated. Hold for laser.';
+        status.textContent = clicker
+            ? 'Clicker: hold Move (or Left/Right) to steer the cursor.'
+            : 'Calibrated. Hold for laser.';
     }
 
     function enterPausedUi() {
         paused = true;
-        stopLaser();
+        stopPointing();
+        document.body.classList.remove('clicker-mode');
         show(laserButton, false);
+        show(modeToggleButton, false);
         show(pauseButton, false);
         show(markButton, false);
         show(resumeButton, true);
@@ -425,7 +491,7 @@ window.onload = function() {
     }
 
     function handleMotion(event) {
-        if (!autoPause || !calibrated || paused || laserActive) return;
+        if (!autoPause || !calibrated || paused || laserActive || clickerHolding()) return;
         var fired = putDownDetector.update({
             t: performance.now(),
             acceleration: event.acceleration,
@@ -461,7 +527,12 @@ window.onload = function() {
 
         if (data.type === 'host_info') {
             hostFeatures = (data.features && typeof data.features === 'object') ? data.features : {};
+            if (!hostFeatures.mouse) outputMode = 'laser';
             if (calibrated && !paused) enterReadyUi();
+        } else if (data.type === 'mode') {
+            outputMode = data.mode === 'mouse' ? 'mouse' : 'laser';
+            if (calibrated && !paused) enterReadyUi();
+            if (data.message) status.textContent = data.message;
         } else if (data.type === 'paused') {
             // Host confirmed; UI is already in the paused state.
         } else if (data.type === 'resumed') {
@@ -517,10 +588,68 @@ window.onload = function() {
     }
 
     recalibrateButton.addEventListener('click', function() {
-        stopLaser();
+        stopPointing();
         enterCalibrationUi();
         status.textContent = 'Recalibrating — point at marker 1/5.';
         requestRecalibration();
+    });
+
+    modeToggleButton.addEventListener('click', function() {
+        var target = outputMode === 'mouse' ? 'laser' : 'mouse';
+        stopPointing();
+        status.textContent = target === 'mouse' ? 'Switching to clicker…' : 'Switching to laser…';
+        sendUntilAck({type: 'mode', mode: target}, 'mode', function() {
+            status.textContent = 'Host did not respond. Try again.';
+        });
+    });
+
+    // Hold buttons capture their pointer, so a thumb drifting off the
+    // button mid-drag does not release it; only lifting the finger does.
+    [['move', moveButton], ['left', leftButton], ['right', rightButton]].forEach(function(entry) {
+        var name = entry[0], element = entry[1];
+        element.addEventListener('pointerdown', function(event) {
+            event.preventDefault();
+            if (element.setPointerCapture && event.pointerId !== undefined) {
+                try { element.setPointerCapture(event.pointerId); } catch (e) {}
+            }
+            clickerHoldStart(name, element);
+        });
+        ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function(eventName) {
+            element.addEventListener(eventName, function() { clickerHoldEnd(name, element); });
+        });
+        element.addEventListener('contextmenu', function(event) { event.preventDefault(); });
+    });
+
+    // Scroll strip: drag up to scroll the content down (like a touchscreen).
+    var SCROLL_PX_PER_LINE = 24;
+    var scrollLastY = null;
+    var scrollCarry = 0;
+    scrollStrip.addEventListener('pointerdown', function(event) {
+        event.preventDefault();
+        if (scrollStrip.setPointerCapture && event.pointerId !== undefined) {
+            try { scrollStrip.setPointerCapture(event.pointerId); } catch (e) {}
+        }
+        scrollLastY = event.clientY;
+        scrollCarry = 0;
+        scrollStrip.classList.add('active');
+    });
+    scrollStrip.addEventListener('pointermove', function(event) {
+        if (scrollLastY === null || outputMode !== 'mouse' || paused) return;
+        scrollCarry += scrollLastY - event.clientY;
+        scrollLastY = event.clientY;
+        var lines = scrollCarry > 0
+            ? Math.floor(scrollCarry / SCROLL_PX_PER_LINE)
+            : Math.ceil(scrollCarry / SCROLL_PX_PER_LINE);
+        if (lines) {
+            scrollCarry -= lines * SCROLL_PX_PER_LINE;
+            send({type: 'scroll', lines: lines});
+        }
+    });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function(eventName) {
+        scrollStrip.addEventListener(eventName, function() {
+            scrollLastY = null;
+            scrollStrip.classList.remove('active');
+        });
     });
 
     pauseButton.addEventListener('click', function() { pause('button'); });
@@ -547,10 +676,10 @@ window.onload = function() {
         event.preventDefault();
     });
 
-    window.addEventListener('blur', stopLaser);
-    window.addEventListener('pagehide', stopLaser);
+    window.addEventListener('blur', stopPointing);
+    window.addEventListener('pagehide', stopPointing);
     document.addEventListener('visibilitychange', function() {
-        if (document.hidden) stopLaser();
+        if (document.hidden) stopPointing();
     });
 
     peer.on('open', function(id) {
@@ -593,7 +722,7 @@ window.onload = function() {
         conn.on('data', handleHostData);
 
         conn.on('close', function() {
-            stopLaser();
+            stopPointing();
             status.textContent = 'Disconnected from host.';
         });
 

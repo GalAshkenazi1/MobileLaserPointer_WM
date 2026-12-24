@@ -114,11 +114,43 @@ const sandbox = {
     requestAnimationFrame: fn => { rafCallback = fn; },
     crypto: { getRandomValues: arr => { arr[0] = (uuidCounter++ * 37) & 255; return arr; } },
     URL, URLSearchParams,
-    location: { search: '', href: 'https://host.example/index.html' },
+    location: { search: process.env.HOST_SEARCH || '', href: 'https://host.example/index.html' },
     qrcode: () => ({ addData() {}, make() {}, createImgTag: () => '<img>' }),
     Peer: FakePeer
 };
 sandbox.window = sandbox;
+const windowListeners = {};
+sandbox.addEventListener = (evt, fn) => { (windowListeners[evt] = windowListeners[evt] || []).push(fn); };
+
+// Fake pywebview js_api. Calls are recorded; by default they resolve at
+// once, or are held until releaseMouseCalls() when holdMouseCalls is set.
+const mouseCalls = [];
+const heldResolvers = [];
+let holdMouseCalls = false;
+let mouseStatus = { available: true, message: '' };
+function fakeThenable(value) {
+    return {
+        then(ok) {
+            if (holdMouseCalls) heldResolvers.push(() => ok(value));
+            else ok(value);
+            return this;
+        }
+    };
+}
+function installPywebview() {
+    sandbox.pywebview = {
+        api: {
+            mouse_frame: (u, v, events) => {
+                mouseCalls.push({ u: u === null ? null : round(u), v: v === null ? null : round(v), events: JSON.parse(JSON.stringify(events)) });
+                return fakeThenable(true);
+            },
+            mouse_status: prompt => { mouseCalls.push({ status: true, prompt }); return fakeThenable(mouseStatus); },
+            mouse_release_all: () => fakeThenable(true)
+        }
+    };
+    (windowListeners.pywebviewready || []).forEach(fn => fn());
+}
+function releaseMouseCalls() { heldResolvers.splice(0).forEach(fn => fn()); }
 sandbox.globalThis = sandbox;
 sandbox.self = sandbox;
 vm.createContext(sandbox);
@@ -200,6 +232,7 @@ function check(name, ok, detail) {
 }
 
 // Aims spread over the page (degrees), used to compare mappings.
+const LASER_TIMEOUT = 600; // host.js LASER_TIMEOUT_MS
 const PROBES = [[0, 0], [6, 4], [-6, -4], [10, -6], [-9, 7], [3, -2]];
 
 // Laser positions (percent) for every probe, with the laser held.
@@ -338,6 +371,163 @@ const scenarios = {
         conn.emit('close'); frame();
         snap = snapshot('closed while paused');
         check('paused class cleared on disconnect', !snap.body.includes('paused'));
+    },
+
+    // Clicker mode: OS cursor through the (fake) pywebview api.
+    mouse() {
+        const lastMode = c => c.sent.filter(m => m.type === 'mode').slice(-1)[0];
+        const lastInfo = c => c.sent.filter(m => m.type === 'host_info').slice(-1)[0];
+        const framesSince = i => mouseCalls.slice(i).filter(c => !c.status);
+        const eventsSince = i => [].concat(...framesSince(i).map(c => c.events));
+        const hold = (conn, ms, dx, dy) => {
+            for (let t = 0; t < ms; t += 16) {
+                if (t % 192 === 0) send(conn, { type: 'laser_on' });
+                aim(conn, dx, dy); frame();
+            }
+        };
+
+        const conn = connectPhone();
+        send(conn, { color: 'hsl(10, 90%, 55%)' });
+        for (let i = 0; i < 5; i++) orient(conn, ...BASE);
+        calibrate(conn);
+        const reference = probePositions(conn); // laser positions, percent
+        send(conn, { type: 'laser_off' }); frame();
+
+        check('browser host: no mouse feature', lastInfo(conn).features.mouse === false);
+        send(conn, { type: 'mode', mode: 'mouse' });
+        check('mouse refused without launcher api', lastMode(conn).mode === 'laser' &&
+            /desktop launcher/.test(lastMode(conn).message), lastMode(conn));
+
+        installPywebview();
+        check('host_info re-sent with mouse once api is ready', lastInfo(conn).features.mouse === true);
+
+        send(conn, { type: 'mode', mode: 'mouse' });
+        check('mode request checks permission with prompt', mouseCalls.some(c => c.status && c.prompt === true));
+        check('mouse mode granted', lastMode(conn).mode === 'mouse' && lastMode(conn).message === '');
+
+        // Not holding: cursor untouched, spot hidden.
+        let mark = mouseCalls.length;
+        aim(conn, 0, 0); frame(); frame();
+        check('no cursor updates while not holding', framesSince(mark).length === 0);
+
+        // Holding: cursor converges to exactly where the laser would be.
+        PROBES.forEach(([dx, dy], i) => {
+            hold(conn, 2000, dx, dy);
+            const last = framesSince(0).filter(c => c.u !== null).slice(-1)[0];
+            const err = Math.hypot(last.u * 100 - reference[i].x, last.v * 100 - reference[i].y);
+            check('cursor matches laser at probe ' + i + ' (<0.05% of page)', err < 0.05, round(err));
+        });
+        check('laser spot stays hidden in mouse mode', !spot().visible);
+
+        // Smoothing: a single jittery frame moves the cursor only partly.
+        hold(conn, 1000, 0, 0);
+        const before = framesSince(0).filter(c => c.u !== null).slice(-1)[0];
+        send(conn, { type: 'laser_on' }); aim(conn, 1, 0); frame();
+        const jitter = framesSince(0).filter(c => c.u !== null).slice(-1)[0];
+        hold(conn, 2000, 1, 0);
+        const settled = framesSince(0).filter(c => c.u !== null).slice(-1)[0];
+        const partial = (jitter.u - before.u) / (settled.u - before.u);
+        check('smoothing damps a one-frame jump (moves <50% of it)', partial > 0 && partial < 0.5, round(partial));
+
+        // Click: down/up in order; cursor frozen for the freeze window.
+        hold(conn, 1000, 0, 0);
+        mark = mouseCalls.length;
+        send(conn, { type: 'btn', button: 'left', down: true });
+        hold(conn, 96, 6, 4); // phone tilts while tapping
+        const duringFreeze = framesSince(mark);
+        check('down sent first', JSON.stringify(duringFreeze[0].events) === '[["down","left"]]');
+        check('cursor frozen right after press', duringFreeze.every(c => c.u === null), duringFreeze.length);
+        hold(conn, 200, 6, 4);
+        check('cursor follows again after freeze (drag)', framesSince(mark).some(c => c.u !== null));
+        mark = mouseCalls.length;
+        send(conn, { type: 'btn', button: 'left', down: false });
+        hold(conn, 32, 6, 4);
+        check('up sent', JSON.stringify(eventsSince(mark)) === '[["up","left"]]', eventsSince(mark));
+        send(conn, { type: 'btn', button: 'left', down: false });
+        hold(conn, 32, 6, 4);
+        check('stray up ignored', eventsSince(mark).length === 1);
+
+        // Heartbeat lapse with a button held → released.
+        send(conn, { type: 'btn', button: 'left', down: true });
+        hold(conn, 32, 0, 0);
+        mark = mouseCalls.length;
+        nowMs += LASER_TIMEOUT + 100; frame(); frame();
+        check('lapsed heartbeat releases held button',
+            JSON.stringify(eventsSince(mark)) === '[["up","left"],["release_all"]]', eventsSince(mark));
+
+        // Pause releases; buttons and scroll ignored while paused.
+        hold(conn, 32, 0, 0);
+        send(conn, { type: 'btn', button: 'right', down: true });
+        hold(conn, 32, 0, 0);
+        mark = mouseCalls.length;
+        send(conn, { type: 'pause' }); frame();
+        send(conn, { type: 'btn', button: 'left', down: true });
+        send(conn, { type: 'scroll', lines: 3 }); frame();
+        check('pause releases and blocks input',
+            JSON.stringify(eventsSince(mark)) === '[["up","right"],["release_all"]]', eventsSince(mark));
+        aim(conn, 0, 0);
+        send(conn, { type: 'resume_mark', id: 1 });
+
+        // Scroll forwarded and clamped.
+        hold(conn, 32, 0, 0);
+        mark = mouseCalls.length;
+        send(conn, { type: 'scroll', lines: 3 });
+        send(conn, { type: 'scroll', lines: -999 });
+        send(conn, { type: 'scroll', lines: 'x' });
+        frame();
+        check('scroll forwarded and clamped',
+            JSON.stringify(eventsSince(mark)) === '[["scroll",3],["scroll",-50]]', eventsSince(mark));
+
+        // Serialized calls: one in flight; the next carries the newest
+        // position and all events, in order.
+        hold(conn, 500, 0, 0);
+        holdMouseCalls = true;
+        hold(conn, 32, 0, 0); // starts one call that stays in flight
+        mark = mouseCalls.length;
+        send(conn, { type: 'btn', button: 'left', down: true });
+        hold(conn, 200, 3, 2);
+        send(conn, { type: 'btn', button: 'left', down: false });
+        hold(conn, 200, -4, 3);
+        check('nothing sent while a call is in flight', mouseCalls.length === mark, mouseCalls.length - mark);
+        holdMouseCalls = false;
+        releaseMouseCalls();
+        frame();
+        const batched = framesSince(mark);
+        check('batched call keeps event order',
+            batched.length === 1 && JSON.stringify(batched[0].events) === '[["down","left"],["up","left"]]', batched);
+        check('batched call carries the newest position', batched[0].u !== null);
+
+        // A second phone cannot take the mouse while the first has it.
+        const conn2 = connectPhone();
+        send(conn2, { color: 'hsl(100, 90%, 55%)' });
+        for (let i = 0; i < 5; i++) orient(conn2, ...BASE);
+        calibrate(conn2);
+        send(conn2, { type: 'mode', mode: 'mouse' });
+        check('second phone refused', lastMode(conn2).mode === 'laser' && /Another phone/.test(lastMode(conn2).message));
+        send(conn2, { type: 'btn', button: 'left', down: true });
+
+        // First phone back to laser: mouse is free, laser works again.
+        send(conn, { type: 'mode', mode: 'laser' });
+        check('back to laser', lastMode(conn).mode === 'laser');
+        const laserAgain = probePositions(conn);
+        check('laser works again after mouse mode', maxError(reference, laserAgain) < 0.05);
+        send(conn2, { type: 'mode', mode: 'mouse' });
+        check('freed mouse can be taken by phone 2', lastMode(conn2).mode === 'mouse');
+
+        // Disconnect while holding releases.
+        hold(conn2, 32, 0, 0);
+        send(conn2, { type: 'btn', button: 'left', down: true });
+        hold(conn2, 32, 0, 0);
+        mark = mouseCalls.length;
+        conn2.emit('close'); frame();
+        check('disconnect releases held button',
+            JSON.stringify(eventsSince(mark)) === '[["up","left"],["release_all"]]', eventsSince(mark));
+
+        // Permission denied (macOS Accessibility): refused with the message.
+        mouseStatus = { available: false, message: 'Grant Accessibility' };
+        send(conn, { type: 'mode', mode: 'mouse' });
+        check('permission denied keeps laser and explains',
+            lastMode(conn).mode === 'laser' && lastMode(conn).message === 'Grant Accessibility');
     },
 
     basic() {

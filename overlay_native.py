@@ -10,6 +10,8 @@ Entry points used by laser_overlay.py:
   configure_window(window, a)  hook into window.events (before_show + shown)
   display_rects()              monitors, main display first, as (x, y, w, h)
                                in the coordinate space mouse injection uses
+  overlay_rect()               the overlay window's actual rectangle in that
+                               same space (clicker mode maps the page onto it)
 
 Nothing here imports platform modules at import time, so the file loads on
 every OS.
@@ -34,6 +36,9 @@ COLOR_KEY_RGB = (1, 0, 1)
 
 KEEP_ON_TOP_INTERVAL_S = 2.0
 
+# The single overlay window, filled in by configure_window's hooks.
+_overlay = {}
+
 
 def prepare_process():
     """Process-wide setup that must happen before any window exists."""
@@ -55,12 +60,32 @@ def display_rects():
     return []
 
 
+def overlay_rect():
+    """Overlay window rectangle (x, y, w, h) in mouse coordinates, or None.
+
+    Uses the window's real frame rather than the display's: macOS, for one,
+    keeps the window below the menu bar, so the two differ.
+    """
+    if IS_WINDOWS and _overlay.get("hwnd"):
+        api = _win_api()
+        r = api["wintypes"].RECT()
+        if api["user32"].GetWindowRect(_overlay["hwnd"], api["ctypes"].byref(r)):
+            return (r.left, r.top, r.right - r.left, r.bottom - r.top)
+        return None
+    if IS_MAC and _overlay.get("native") is not None:
+        try:
+            return _mac_quartz_rect(_overlay["native"].frame())
+        except Exception:
+            return _overlay.get("mac_rect")
+    return None
+
+
 def configure_window(window, args):
     """Register native setup on pywebview window events."""
     if IS_MAC:
         window.events.before_show += lambda: _mac_configure(window, args)
     elif IS_WINDOWS:
-        state = {}
+        state = _overlay
         # before_show runs synchronously on the GUI thread, before the first
         # Show(): the safe place to touch the WinForms form.
         window.events.before_show += lambda: _win_before_show(window, args, state)
@@ -111,6 +136,17 @@ def _mac_configure(window, args):
 
     # Show without stealing focus from the app underneath.
     native.orderFrontRegardless()
+
+    _overlay["native"] = native
+    _overlay["mac_rect"] = _mac_quartz_rect(native.frame())
+
+
+def _mac_quartz_rect(frame):
+    """Cocoa frame (bottom-left origin) → Quartz rect (top-left origin)."""
+    import AppKit
+    primary_height = AppKit.NSScreen.screens()[0].frame().size.height
+    top = primary_height - (frame.origin.y + frame.size.height)
+    return (frame.origin.x, top, frame.size.width, frame.size.height)
 
 
 def _mac_display_rects():

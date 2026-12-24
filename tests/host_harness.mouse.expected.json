@@ -1,0 +1,419 @@
+[
+ {
+  "label": "mark 1",
+  "status": "Phone connected (1)",
+  "calib": "Point at marker 2/5 and tap Mark.",
+  "body": "",
+  "markers": "10000",
+  "ghosts": "10000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": null,
+    "top": null,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "mark 2",
+  "status": "Phone connected (1)",
+  "calib": "Point at marker 3/5 and tap Mark.",
+  "body": "",
+  "markers": "01000",
+  "ghosts": "11000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": null,
+    "top": null,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "mark 3",
+  "status": "Phone connected (1)",
+  "calib": "Point at marker 4/5 and tap Mark.",
+  "body": "",
+  "markers": "00100",
+  "ghosts": "11100",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": null,
+    "top": null,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "mark 4",
+  "status": "Phone connected (1)",
+  "calib": "Point at marker 5/5 and tap Mark.",
+  "body": "",
+  "markers": "00010",
+  "ghosts": "11110",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": null,
+    "top": null,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "mark 5",
+  "status": "Phone connected (1)",
+  "calib": "Calibrated — 0.4% average error. Hold to laser.",
+  "body": "calibrated",
+  "markers": "00001",
+  "ghosts": "00000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": null,
+    "top": null,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "check": "browser host: no mouse feature",
+  "ok": true,
+  "detail": null
+ },
+ {
+  "check": "mouse refused without launcher api",
+  "ok": true,
+  "detail": {
+   "type": "mode",
+   "mode": "laser",
+   "message": "This host cannot move the mouse. Run it with the desktop launcher."
+  }
+ },
+ {
+  "check": "host_info re-sent with mouse once api is ready",
+  "ok": true,
+  "detail": null
+ },
+ {
+  "check": "mode request checks permission with prompt",
+  "ok": true,
+  "detail": null
+ },
+ {
+  "check": "mouse mode granted",
+  "ok": true,
+  "detail": null
+ },
+ {
+  "check": "no cursor updates while not holding",
+  "ok": true,
+  "detail": null
+ },
+ {
+  "check": "cursor matches laser at probe 0 (<0.05% of page)",
+  "ok": true,
+  "detail": 0.0006
+ },
+ {
+  "check": "cursor matches laser at probe 1 (<0.05% of page)",
+  "ok": true,
+  "detail": 0.003
+ },
+ {
+  "check": "cursor matches laser at probe 2 (<0.05% of page)",
+  "ok": true,
+  "detail": 0.0059
+ },
+ {
+  "check": "cursor matches laser at probe 3 (<0.05% of page)",
+  "ok": true,
+  "detail": 0.0041
+ },
+ {
+  "check": "cursor matches laser at probe 4 (<0.05% of page)",
+  "ok": true,
+  "detail": 0.0007
+ },
+ {
+  "check": "cursor matches laser at probe 5 (<0.05% of page)",
+  "ok": true,
+  "detail": 0.0035
+ },
+ {
+  "check": "laser spot stays hidden in mouse mode",
+  "ok": true,
+  "detail": null
+ },
+ {
+  "check": "smoothing damps a one-frame jump (moves <50% of it)",
+  "ok": true,
+  "detail": 0.2181
+ },
+ {
+  "check": "down sent first",
+  "ok": true,
+  "detail": null
+ },
+ {
+  "check": "cursor frozen right after press",
+  "ok": true,
+  "detail": 1
+ },
+ {
+  "check": "cursor follows again after freeze (drag)",
+  "ok": true,
+  "detail": null
+ },
+ {
+  "check": "up sent",
+  "ok": true,
+  "detail": [
+   [
+    "up",
+    "left"
+   ]
+  ]
+ },
+ {
+  "check": "stray up ignored",
+  "ok": true,
+  "detail": null
+ },
+ {
+  "check": "lapsed heartbeat releases held button",
+  "ok": true,
+  "detail": [
+   [
+    "up",
+    "left"
+   ],
+   [
+    "release_all"
+   ]
+  ]
+ },
+ {
+  "check": "pause releases and blocks input",
+  "ok": true,
+  "detail": [
+   [
+    "up",
+    "right"
+   ],
+   [
+    "release_all"
+   ]
+  ]
+ },
+ {
+  "check": "scroll forwarded and clamped",
+  "ok": true,
+  "detail": [
+   [
+    "scroll",
+    3
+   ],
+   [
+    "scroll",
+    -50
+   ]
+  ]
+ },
+ {
+  "check": "nothing sent while a call is in flight",
+  "ok": true,
+  "detail": 0
+ },
+ {
+  "check": "batched call keeps event order",
+  "ok": true,
+  "detail": [
+   {
+    "u": 0.6412,
+    "v": 0.3491,
+    "events": [
+     [
+      "down",
+      "left"
+     ],
+     [
+      "up",
+      "left"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "check": "batched call carries the newest position",
+  "ok": true,
+  "detail": null
+ },
+ {
+  "label": "mark 1",
+  "status": "Phone connected (2)",
+  "calib": "Point at marker 2/5 and tap Mark.",
+  "body": "",
+  "markers": "10000",
+  "ghosts": "10000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": 39.3869,
+    "top": 61.1483,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   },
+   {
+    "visible": false,
+    "removed": false,
+    "left": null,
+    "top": null,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(100, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "mark 2",
+  "status": "Phone connected (2)",
+  "calib": "Point at marker 3/5 and tap Mark.",
+  "body": "",
+  "markers": "01000",
+  "ghosts": "11000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": 39.3869,
+    "top": 61.1483,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   },
+   {
+    "visible": false,
+    "removed": false,
+    "left": null,
+    "top": null,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(100, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "mark 3",
+  "status": "Phone connected (2)",
+  "calib": "Point at marker 4/5 and tap Mark.",
+  "body": "",
+  "markers": "00100",
+  "ghosts": "11100",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": 39.3869,
+    "top": 61.1483,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   },
+   {
+    "visible": false,
+    "removed": false,
+    "left": null,
+    "top": null,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(100, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "mark 4",
+  "status": "Phone connected (2)",
+  "calib": "Point at marker 5/5 and tap Mark.",
+  "body": "",
+  "markers": "00010",
+  "ghosts": "11110",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": 39.3869,
+    "top": 61.1483,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   },
+   {
+    "visible": false,
+    "removed": false,
+    "left": null,
+    "top": null,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(100, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "mark 5",
+  "status": "Phone connected (2)",
+  "calib": "Calibrated — 0.4% average error. Hold to laser.",
+  "body": "calibrated",
+  "markers": "00001",
+  "ghosts": "00000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": 39.3869,
+    "top": 61.1483,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   },
+   {
+    "visible": false,
+    "removed": false,
+    "left": null,
+    "top": null,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(100, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "check": "second phone refused",
+  "ok": true,
+  "detail": null
+ },
+ {
+  "check": "back to laser",
+  "ok": true,
+  "detail": null
+ },
+ {
+  "check": "laser works again after mouse mode",
+  "ok": true,
+  "detail": null
+ },
+ {
+  "check": "freed mouse can be taken by phone 2",
+  "ok": true,
+  "detail": null
+ },
+ {
+  "check": "disconnect releases held button",
+  "ok": true,
+  "detail": [
+   [
+    "up",
+    "left"
+   ],
+   [
+    "release_all"
+   ]
+  ]
+ },
+ {
+  "check": "permission denied keeps laser and explains",
+  "ok": true,
+  "detail": null
+ }
+]

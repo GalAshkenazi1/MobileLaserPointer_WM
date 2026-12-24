@@ -48,9 +48,48 @@ const CALIBRATION_POINTS = [
 ];
 const CENTER_POINT_INDEX = 4;
 
-// Features this host supports, announced to the phone on connect so a newer
-// phone only shows controls an older host can handle.
-const HOST_FEATURES = { pause: true };
+// --- Clicker (mouse) mode -------------------------------------------------
+// The cursor goes exactly where the laser would. Two differences, both only
+// in mouse mode (the laser stays raw on purpose):
+//  * light One-Euro smoothing, so small targets can be hit; disable with
+//    ?mouse_smoothing=0 on the host URL;
+//  * a short freeze around each press/release, because tapping a button
+//    tilts the phone.
+const MOUSE_CLICK_FREEZE_MS = 150;
+const MOUSE_KEEPALIVE_MS = 250; // resend while a button is held (Python watchdog)
+const MOUSE_SMOOTHING = {
+    enabled: new URLSearchParams(window.location.search).get('mouse_smoothing') !== '0',
+    minCutoff: 1.2, // Hz: lower = steadier when still
+    beta: 8,        // higher = less lag when moving fast
+    dCutoff: 1.0
+};
+
+// One-Euro filter (Casiez et al.): smooths jitter at rest, follows quickly
+// when moving. Times in ms.
+function createOneEuroFilter(params) {
+    var x = null, dx = 0, lastT = null;
+
+    function alpha(cutoff, dt) {
+        var tau = 1 / (2 * Math.PI * cutoff);
+        return 1 / (1 + tau / dt);
+    }
+
+    return {
+        reset: function() { x = null; dx = 0; lastT = null; },
+        filter: function(value, tMs) {
+            if (x === null) {
+                x = value;
+                lastT = tMs;
+                return x;
+            }
+            var dt = Math.max((tMs - lastT) / 1000, 1e-3);
+            lastT = tMs;
+            dx += alpha(params.dCutoff, dt) * ((value - x) / dt - dx);
+            x += alpha(params.minCutoff + params.beta * Math.abs(dx), dt) * (value - x);
+            return x;
+        }
+    };
+}
 
 // Direction recorded when the centre target was marked: the anchor for
 // put-down resume.
@@ -327,7 +366,9 @@ window.onload = function() {
             paused: false,
             referenceCenterDir: null,
             correction: new THREE.Quaternion(),
-            lastResumeId: undefined
+            lastResumeId: undefined,
+            // Clicker mode: mouse buttons this phone holds down right now.
+            buttons: {}
         };
     }
 
@@ -343,10 +384,165 @@ window.onload = function() {
         });
     }
 
+    // --- Clicker (mouse) mode ----------------------------------------------
+    // Only one phone drives the OS cursor at a time (mouse.owner). Calls to
+    // Python are serialized: at most one mouse_frame() in flight, carrying the
+    // newest position plus every queued event in order.
+    var mouse = {
+        api: null,          // window.pywebview.api when the launcher provides it
+        owner: null,        // uuid of the phone in mouse mode
+        inFlight: false,
+        pendingUv: null,
+        pendingEvents: [],
+        lastSentAt: 0,
+        frozenUntil: 0,
+        filterU: createOneEuroFilter(MOUSE_SMOOTHING),
+        filterV: createOneEuroFilter(MOUSE_SMOOTHING),
+        following: false
+    };
+
+    function hostFeatures() {
+        return { pause: true, mouse: !!mouse.api };
+    }
+
+    function sendHostInfo(conn) {
+        if (conn && conn.open !== false) {
+            conn.send(JSON.stringify({type: 'host_info', features: hostFeatures()}));
+        }
+    }
+
+    // pywebview injects its api asynchronously and fires `pywebviewready`.
+    function detectMouseApi() {
+        var api = window.pywebview && window.pywebview.api;
+        if (!api || typeof api.mouse_frame !== 'function' || mouse.api) return;
+        mouse.api = api;
+        // Phones that connected earlier learn about clicker mode now.
+        Object.values(clones).forEach(function(clone) { sendHostInfo(clone.conn); });
+    }
+    if (window.addEventListener) window.addEventListener('pywebviewready', detectMouseApi);
+    detectMouseApi(); // in case pywebview was ready before onload
+
+    function callMouseApi(name, args, onDone) {
+        var done = function(result) { if (onDone) onDone(result); };
+        try {
+            var result = mouse.api[name].apply(mouse.api, args);
+            if (result && typeof result.then === 'function') {
+                result.then(done, function(err) {
+                    console.error('Mouse API ' + name + ' failed', err);
+                    done(null);
+                });
+            } else {
+                done(result);
+            }
+        } catch (err) {
+            console.error('Mouse API ' + name + ' failed', err);
+            done(null);
+        }
+    }
+
+    function queueMouseEvent(event) {
+        if (mouse.api) mouse.pendingEvents.push(event);
+    }
+
+    function flushMouse(now) {
+        if (!mouse.api || mouse.inFlight) return;
+        var owner = mouse.owner && clones[mouse.owner];
+        var holding = owner && Object.keys(owner.buttons).length > 0;
+        var keepalive = holding && now - mouse.lastSentAt > MOUSE_KEEPALIVE_MS;
+        if (!mouse.pendingUv && !mouse.pendingEvents.length && !keepalive) return;
+
+        var uv = mouse.pendingUv;
+        var events = mouse.pendingEvents;
+        mouse.pendingUv = null;
+        mouse.pendingEvents = [];
+        mouse.inFlight = true;
+        mouse.lastSentAt = now;
+        callMouseApi('mouse_frame', [uv ? uv.x : null, uv ? uv.y : null, events], function() {
+            mouse.inFlight = false;
+        });
+    }
+
+    function releaseMouseButtons(clone) {
+        if (!clone) return;
+        var held = Object.keys(clone.buttons);
+        held.forEach(function(name) { queueMouseEvent(['up', name]); });
+        clone.buttons = {};
+        if (held.length) queueMouseEvent(['release_all']);
+    }
+
+    function setOutputMode(clone, mode) {
+        if (mode === clone.outputMode) return;
+        if (clone.outputMode === 'mouse') {
+            releaseMouseButtons(clone);
+            if (mouse.owner === clone.uuid) mouse.owner = null;
+        }
+        clone.outputMode = mode;
+        if (mode === 'mouse') {
+            mouse.owner = clone.uuid;
+            mouse.following = false;
+            clone.spotElement.classList.remove('visible');
+        }
+    }
+
+    function handleModeRequest(uuid, conn, mode) {
+        var clone = clones[uuid];
+        if (!clone) return;
+        function reply(message) {
+            conn.send(JSON.stringify({type: 'mode', mode: clone.outputMode, message: message || ''}));
+        }
+
+        if (mode !== 'mouse') {
+            setOutputMode(clone, 'laser');
+            reply();
+            return;
+        }
+        if (!mouse.api) {
+            reply('This host cannot move the mouse. Run it with the desktop launcher.');
+            return;
+        }
+        if (mouse.owner && mouse.owner !== uuid && clones[mouse.owner]) {
+            reply('Another phone is already using clicker mode.');
+            return;
+        }
+        // Re-check OS permission on every request (prompts once on macOS).
+        callMouseApi('mouse_status', [true], function(status) {
+            if (!clones[uuid]) return;
+            if (status && status.available === false) {
+                reply(status.message || 'Mouse control is not available.');
+                return;
+            }
+            setOutputMode(clone, 'mouse');
+            reply();
+        });
+    }
+
+    function handleMouseButton(uuid, button, down) {
+        var clone = clones[uuid];
+        if (!clone || clone.outputMode !== 'mouse' || (button !== 'left' && button !== 'right')) return;
+        var isDown = !!clone.buttons[button];
+        if (down === isDown) return;
+        if (down && (!clone.calibrated || clone.paused)) return;
+
+        if (down) clone.buttons[button] = true;
+        else delete clone.buttons[button];
+        // Hold the cursor still around the tap, then follow again.
+        mouse.frozenUntil = Date.now() + MOUSE_CLICK_FREEZE_MS;
+        queueMouseEvent([down ? 'down' : 'up', button]);
+    }
+
+    function handleMouseScroll(uuid, lines) {
+        var clone = clones[uuid];
+        lines = Math.round(Number(lines));
+        if (!clone || clone.outputMode !== 'mouse' || clone.paused || !clone.calibrated) return;
+        if (!lines || !isFinite(lines)) return;
+        queueMouseEvent(['scroll', Math.max(-50, Math.min(50, lines))]);
+    }
+
     function startCalibration(uuid, conn) {
         var clone = clones[uuid];
         if (!clone) return;
 
+        releaseMouseButtons(clone);
         clone.calibrationState = 'calibrating';
         clone.calibration = null;
         clone.calibrated = false;
@@ -419,6 +615,7 @@ window.onload = function() {
 
         clone.paused = true;
         clone.laserOn = false;
+        releaseMouseButtons(clone);
         // Keep `ready` styling so the overlay panel stays hidden mid-talk;
         // body.paused (set in updateCalibrationVisuals) brings back only the
         // centre target.
@@ -524,7 +721,8 @@ window.onload = function() {
         return clone.calibrated && clone.laserOn && !clone.paused;
     }
 
-    // Output sinks. update(clone, uv) receives a position, or null to hide.
+    // Output sinks. update(clone, uv, active, now): uv is the mapped position
+    // or null (inactive or off the page).
     var outputSinks = {
         laser: {
             update: function(clone, uv) {
@@ -536,6 +734,39 @@ window.onload = function() {
                 clone.spotElement.style.top = (uv.y * 100) + '%';
                 clone.spotElement.classList.add('visible');
             }
+        },
+
+        // Moves the OS cursor instead of drawing the spot. The cursor stays
+        // where it is while the phone is not "holding" or points off-page.
+        mouse: {
+            update: function(clone, uv, active, now) {
+                clone.spotElement.classList.remove('visible');
+                if (clone.uuid !== mouse.owner) return;
+
+                if (!active) {
+                    // Buttons are only held while the phone's heartbeat is
+                    // alive; if it lapsed (tab asleep, lost link) let go.
+                    releaseMouseButtons(clone);
+                    mouse.following = false;
+                    return;
+                }
+                if (!uv) return;
+
+                if (!mouse.following) {
+                    // Fresh hold: start the filter at the current aim instead
+                    // of gliding from wherever the last hold ended.
+                    mouse.filterU.reset();
+                    mouse.filterV.reset();
+                    mouse.following = true;
+                }
+                var u = MOUSE_SMOOTHING.enabled ? mouse.filterU.filter(uv.x, now) : uv.x;
+                var v = MOUSE_SMOOTHING.enabled ? mouse.filterV.filter(uv.y, now) : uv.y;
+                if (now < mouse.frozenUntil) return;
+                mouse.pendingUv = {
+                    x: Math.min(1, Math.max(0, u)),
+                    y: Math.min(1, Math.max(0, v))
+                };
+            }
         }
     };
 
@@ -544,9 +775,10 @@ window.onload = function() {
 
         Object.values(clones).forEach(function(clone) {
             var sink = outputSinks[clone.outputMode] || outputSinks.laser;
-            var uv = isPointerActive(clone, now) ? computePointerUv(clone) : null;
-            sink.update(clone, uv);
+            var active = isPointerActive(clone, now);
+            sink.update(clone, active ? computePointerUv(clone) : null, active, now);
         });
+        flushMouse(now);
     }
 
     function updateReadout(data) {
@@ -583,7 +815,9 @@ window.onload = function() {
 
                     if (!(conn.uuid in clones)) {
                         clones[conn.uuid] = makeCloneState(data.color);
-                        conn.send(JSON.stringify({type: 'host_info', features: HOST_FEATURES}));
+                        clones[conn.uuid].uuid = conn.uuid;
+                        clones[conn.uuid].conn = conn;
+                        sendHostInfo(conn);
                         startCalibration(conn.uuid, conn);
                     }
 
@@ -598,6 +832,12 @@ window.onload = function() {
                     }
                 } else if (data.type === 'laser_off') {
                     if (clones[conn.uuid]) clones[conn.uuid].laserOn = false;
+                } else if (data.type === 'mode') {
+                    handleModeRequest(conn.uuid, conn, data.mode);
+                } else if (data.type === 'btn') {
+                    handleMouseButton(conn.uuid, data.button, !!data.down);
+                } else if (data.type === 'scroll') {
+                    handleMouseScroll(conn.uuid, data.lines);
                 } else if (data.type === 'pause') {
                     handlePause(conn.uuid, conn);
                 } else if (data.type === 'resume_mark') {
@@ -630,6 +870,7 @@ window.onload = function() {
 
             conn.on('close', function() {
                 if (conn.uuid in clones) {
+                    setOutputMode(clones[conn.uuid], 'laser'); // releases buttons, frees the mouse
                     clones[conn.uuid].spotElement.remove();
                     delete clones[conn.uuid];
                 }

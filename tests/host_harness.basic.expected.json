@@ -527,7 +527,8 @@
    {
     "type": "host_info",
     "features": {
-     "pause": true
+     "pause": true,
+     "mouse": false
     }
    },
    {
@@ -591,7 +592,8 @@
    {
     "type": "host_info",
     "features": {
-     "pause": true
+     "pause": true,
+     "mouse": false
     }
    },
    {

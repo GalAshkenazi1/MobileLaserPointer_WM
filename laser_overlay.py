@@ -21,6 +21,7 @@ import threading
 from pathlib import Path
 from urllib.parse import quote, urlparse
 
+import mouse_backend
 import overlay_native
 
 APP_DIR = Path(__file__).resolve().parent
@@ -76,6 +77,12 @@ def parse_args(config):
              "try colorkey if the overlay shows a solid background)",
     )
     parser.add_argument(
+        "--no-clicker",
+        action="store_true",
+        default=bool(config.get("no_clicker", False)),
+        help="Disable clicker (mouse control) mode",
+    )
+    parser.add_argument(
         "--test-pattern",
         action="store_true",
         help="Show a transparency/click-through test page instead of the laser "
@@ -129,6 +136,15 @@ def main():
         if overlay_native.IS_WINDOWS:
             print("Windows transparency mode: {}".format(args.win_transparency))
 
+        # Clicker mode: the page drives the OS cursor through this js_api.
+        mouse_api = None
+        if not args.no_clicker and not args.test_pattern:
+            mouse_api = mouse_backend.MouseApi(
+                mouse_backend.create_backend(), overlay_native.overlay_rect)
+            status = mouse_api.mouse_status()
+            if not status["available"] and status["message"]:
+                print("Clicker mode: " + status["message"], file=sys.stderr)
+
         window = webview.create_window(
             "Phone Laser Overlay",
             overlay_url,
@@ -141,10 +157,14 @@ def main():
             shadow=False,
             on_top=True,
             background_color="#000000",
+            js_api=mouse_api,
         )
 
         overlay_native.configure_window(window, args)
         window.events.closed += httpd.shutdown
+        if mouse_api:
+            # Never leave a mouse button held down behind us.
+            window.events.closed += mouse_api.mouse_release_all
 
         if overlay_native.IS_WINDOWS and not overlay_native.win_webview2_version():
             # pywebview silently falls back to legacy MSHTML, which cannot run
