@@ -202,3 +202,29 @@ body.clicker-mode #clicker {
 body.wheel-open #clicker {
     display: none;
 }
+
+/* Clicker mode: anchor the controls to the bottom of the screen for
+   one-handed use. The clicker goes last, so Left / scroll / Right sit
+   under the thumb with Hold to move just above them. */
+body.clicker-mode .buttons {
+    top: auto;
+    bottom: max(16px, env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+}
+
+body.clicker-mode .buttons > button,
+body.clicker-mode #hold_move {
+    margin: 6px 0;
+}
+
+body.clicker-mode #status {
+    order: -1;
+    margin: 0 0 8px;
+}
+
+body.clicker-mode #clicker {
+    order: 99;
+    margin-top: 10px;
+}
