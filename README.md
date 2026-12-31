@@ -395,13 +395,13 @@ a real Windows PC and a real phone too.
 - **[Daniel Anderson](https://github.com/AndersonDaniel)** created Phone Laser
   Pointer ([original repository](https://github.com/AndersonDaniel/MobileLaserPointer)):
   the phone-to-screen pointing over WebRTC, the five-point calibration and the
-  first macOS overlay. He showed it to Gal and let Gal run with it.
+  first macOS overlay.
 - **[Gal Ashkenazi](https://github.com/GalAshkenazi1)** develops this fork:
   Windows support, clicker mode, put-down pause, the one-handed phone remote,
   the Exit button, motion access help and the one-command launcher.
 - The orientation handling follows andersource's
   [lasers-in-space](https://github.com/andersource/andersource.github.io/blob/master/assets/lasers-in-space/index.js)
-  toy, kept as close to it as possible.
+  toy.
 - Included in `vendor/`, each under its own license:
   [three.js](https://threejs.org/), [PeerJS](https://peerjs.com/),
   [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator),
