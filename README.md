@@ -38,6 +38,10 @@ On **Windows**, type `py laser_overlay.py` instead.
 The first run sets itself up, which takes about a minute. Later runs start
 right away. A QR code then appears on your screen.
 
+**To quit**, click **Exit** under the QR code. Or click the terminal window
+you started it from and press **Ctrl+C** (on a Mac too, Ctrl, not Cmd). The
+overlay never takes the keyboard, so Ctrl+C works only in the terminal.
+
 ### 3. Connect the phone
 
 Scan the QR code with the phone's camera and open the link. The phone shows a
@@ -87,10 +91,10 @@ the apps underneath. Once you've calibrated, only the laser dot is visible.
   disconnects and the QR code comes back on the screen. Tap **Turn on** to
   reconnect.
 - **Several phones** can connect at once, and each gets its own color.
-- **Quit on the computer** with the **Exit** button under the QR code (it
-  shows whenever no phone is connected), or with Ctrl+C in the terminal. The
-  phone says **Screen closed** within a few seconds, instead of staying on
-  the remote.
+- **Quit on the computer** with the **Exit** button under the QR code. It
+  shows whenever no phone is connected, so turn the phone off first. Or press
+  Ctrl+C in the terminal, which works at any time. The phone says **Screen
+  closed** within a few seconds, instead of staying on the remote.
 - **Use left hand** slides the remote and the buttons over to the other side.
 
 ### Put-down pause
@@ -155,10 +159,12 @@ here too.
 | A warning about WebView2 (Windows) | Install the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Windows 11 already includes it. |
 | A fullscreen app hides the overlay (macOS) | Start with `--screensaver-level`. |
 | The overlay is on the wrong monitor | Start with `--display 1` (or `2`…). `0` is the main display. |
+| There's no **Exit** button | It shows only while no phone is connected: tap the phone's red button twice first. On Windows with `--win-transparency colorkey` there's never one; click the terminal window and press **Ctrl+C**. |
+| Ctrl+C doesn't quit (Windows) | Click inside the terminal window first, so it has the keyboard. If text is selected there, Ctrl+C copies it instead: press Esc, then Ctrl+C. |
 | The phone says **Screen closed** | The launcher stopped or the computer went to sleep. Start it again and scan the new QR code. |
 | The laser is off after you put the phone down | Tap **Pause**, point at the centre and tap **Resume**. If it's still off, tap **Recalibrate**. |
 | The phone won't connect | Both devices need internet. Each launch shows a new QR code, so scan the current one. |
-| You want to check the overlay without a phone | Run `python3 laser_overlay.py --test-pattern`. Then check that you can see through it, that it fills the screen, and that clicks pass through. |
+| You want to check the overlay without a phone | Run `python3 laser_overlay.py --test-pattern` (it has no Exit button: quit with Ctrl+C in the terminal). Then check that you can see through it, that it fills the screen, and that clicks pass through. |
 
 ---
 
@@ -192,7 +198,7 @@ No build step is needed: third-party libraries are included in `vendor/`.
 | `--phone-url URL` | `phone_url` | HTTPS address of `phone.html`. Defaults to the shared copy on GitHub Pages. You can also set the `PHONE_URL` environment variable. |
 | `--display N` | `display` | Which monitor to cover. `0` (the default) is the main display. |
 | `--screensaver-level` | `screensaver_level` | macOS only: raises the window even higher, for fullscreen apps that hide it. |
-| `--win-transparency dwm\|colorkey\|none` | `win_transparency` | Windows only: how the window is made see-through. `dwm` (the default) gives a soft glow. With `colorkey`, the glow gets a dark edge. |
+| `--win-transparency dwm\|colorkey\|none` | `win_transparency` | Windows only: how the window is made see-through. `dwm` (the default) gives a soft glow. With `colorkey`, the glow gets a dark edge and there's no **Exit** button: quit with Ctrl+C in the terminal. |
 | `--no-clicker` | `no_clicker` | Turns clicker mode off. |
 | `--test-pattern` | — | Shows a test page instead of the laser, with no phone needed. |
 

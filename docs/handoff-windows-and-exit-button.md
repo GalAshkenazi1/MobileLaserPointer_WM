@@ -91,6 +91,11 @@ At the user's request **that file was then deleted and not committed**, so
 the hook may flag both again. They're still false positives for the reasons
 above; nothing in the code was changed for them.
 
+**Follow-up (Mac session):** `low-contrast` was only half a false positive.
+The overlay hides `#readout`, but `index.html` shows it, in #8A9096 on the
+#F4F5F6 card (about 3:1). It now uses `var(--muted)` (#5C6268, about 5.8:1),
+so that flag needs no suppression. `dark-glow` stays as designed.
+
 ## 4. Known environment quirks on the Windows PC
 
 - `node tests/host_harness.js --check` fails all scenarios here only because

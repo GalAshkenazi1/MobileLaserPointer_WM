@@ -149,7 +149,7 @@ body:not(.awaiting-connection) .led {
 
 .readout {
     margin: 12px 0 0;
-    color: #8A9096;
+    color: var(--muted);
     font-size: 12px;
     font-variant-numeric: tabular-nums;
     text-align: center;
