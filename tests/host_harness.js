@@ -599,6 +599,31 @@ const scenarios = {
     }
 };
 
+// A calibration that can't be fitted says why, then starts again.
+scenarios.calibfail = function() {
+    const status = () => document.getElementById('calibration-status').textContent;
+    const markAll = conn => AIMS.forEach(() => send(conn, { type: 'calibration_mark' }));
+
+    // No orientation packets at all (e.g. motion access never granted).
+    const conn = connectPhone();
+    send(conn, { color: 'hsl(10, 90%, 55%)' });
+    markAll(conn); frame(); snapshot('no motion data');
+    check('no motion data: says the phone sends none', /no motion data/i.test(status()), status());
+    check('no motion data: starts again at target 1',
+        conn.sent.slice(-1)[0].type === 'calibration_point' && conn.sent.slice(-1)[0].index === 0,
+        conn.sent.slice(-1)[0]);
+
+    // Motion data, but every mark aimed the same way.
+    for (let i = 0; i < 5; i++) orient(conn, ...BASE);
+    AIMS.forEach(() => { aim(conn, 0, 0); frame(); send(conn, { type: 'calibration_mark' }); });
+    frame(); snapshot('same aim');
+    check('same aim: says the points were too close together', /too close/i.test(status()), status());
+
+    // And a good calibration still works afterwards.
+    calibrate(conn); frame(); snapshot('good');
+    check('then calibrates normally', /^Calibrated/.test(status()), status());
+};
+
 // Leaving, both ways: a phone's power button (bye), the host's heartbeat,
 // and the host closing.
 scenarios.bye = function() {

@@ -1,0 +1,161 @@
+[
+ {
+  "label": "no motion data",
+  "status": "Phone connected (1)",
+  "calib": "No motion data is coming from the phone. Reload the page on the phone and allow motion access. Point at target 1 of 5, then press Mark.",
+  "body": "",
+  "markers": "10000",
+  "ghosts": "00000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": null,
+    "top": null,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "check": "no motion data: says the phone sends none",
+  "ok": true,
+  "detail": "No motion data is coming from the phone. Reload the page on the phone and allow motion access. Point at target 1 of 5, then press Mark."
+ },
+ {
+  "check": "no motion data: starts again at target 1",
+  "ok": true,
+  "detail": {
+   "type": "calibration_point",
+   "index": 0
+  }
+ },
+ {
+  "label": "same aim",
+  "status": "Phone connected (1)",
+  "calib": "Those points were too close together: aim at each target in turn. Point at target 1 of 5, then press Mark.",
+  "body": "",
+  "markers": "10000",
+  "ghosts": "00000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": null,
+    "top": null,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "check": "same aim: says the points were too close together",
+  "ok": true,
+  "detail": "Those points were too close together: aim at each target in turn. Point at target 1 of 5, then press Mark."
+ },
+ {
+  "label": "mark 1",
+  "status": "Phone connected (1)",
+  "calib": "Point at target 2 of 5, then press Mark.",
+  "body": "",
+  "markers": "10000",
+  "ghosts": "10000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": null,
+    "top": null,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "mark 2",
+  "status": "Phone connected (1)",
+  "calib": "Point at target 3 of 5, then press Mark.",
+  "body": "",
+  "markers": "01000",
+  "ghosts": "11000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": null,
+    "top": null,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "mark 3",
+  "status": "Phone connected (1)",
+  "calib": "Point at target 4 of 5, then press Mark.",
+  "body": "",
+  "markers": "00100",
+  "ghosts": "11100",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": null,
+    "top": null,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "mark 4",
+  "status": "Phone connected (1)",
+  "calib": "Point at target 5 of 5, then press Mark.",
+  "body": "",
+  "markers": "00010",
+  "ghosts": "11110",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": null,
+    "top": null,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "mark 5",
+  "status": "Phone connected (1)",
+  "calib": "Calibrated, average error 0.4%. Hold the centre button to point.",
+  "body": "calibrated",
+  "markers": "00001",
+  "ghosts": "00000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": null,
+    "top": null,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "label": "good",
+  "status": "Phone connected (1)",
+  "calib": "Calibrated, average error 0.4%. Hold the centre button to point.",
+  "body": "calibrated",
+  "markers": "00000",
+  "ghosts": "00000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": null,
+    "top": null,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(10, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "check": "then calibrates normally",
+  "ok": true,
+  "detail": "Calibrated, average error 0.4%. Hold the centre button to point."
+ }
+]

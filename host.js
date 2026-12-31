@@ -550,6 +550,7 @@ window.onload = function() {
         clone.laserOn = false;
         clone.samples = [];
         clone.calibrationIndex = 0;
+        clone.motionPackets = 0; // orientation updates since this calibration began
         clearPauseState(clone);
 
         hideAllSpots();
@@ -590,8 +591,12 @@ window.onload = function() {
 
         var fit = fitCalibration(clone.samples);
         if (!fit) {
-            setCalibrationStatus('Those points did not fit together. Starting again…');
+            // Say why, and keep it on screen: startCalibration resets the text.
+            var reason = clone.motionPackets
+                ? 'Those points were too close together: aim at each target in turn.'
+                : 'No motion data is coming from the phone. Reload the page on the phone and allow motion access.';
             startCalibration(uuid, conn);
+            setCalibrationStatus(reason + ' Point at target 1 of 5, then press Mark.');
             return;
         }
 
@@ -930,6 +935,7 @@ window.onload = function() {
                     } else {
                         rotMatrix.premultiply(initial_matrices[conn.uuid].clone().invert());
                         clones[conn.uuid].group.setRotationFromMatrix(rotMatrix);
+                        clones[conn.uuid].motionPackets++;
                     }
 
                     updateReadout(data);
