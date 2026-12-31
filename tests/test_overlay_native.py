@@ -96,7 +96,8 @@ class WindowsSetup(unittest.TestCase):
         api = fake_api(log)
         window = fake_window()
         args = types.SimpleNamespace(display=display, win_transparency=mode, screensaver_level=False)
-        with mock.patch.object(on, "IS_MAC", False), \
+        with mock.patch.dict(on._overlay, {}, clear=True), \
+                mock.patch.object(on, "IS_MAC", False), \
                 mock.patch.object(on, "IS_WINDOWS", True), \
                 mock.patch.object(on, "_win_api", lambda: api), \
                 mock.patch.object(on, "display_rects", lambda: self.RECTS), \
@@ -106,6 +107,7 @@ class WindowsSetup(unittest.TestCase):
             window.events.before_show.fire()
             before = list(log)
             window.events.shown.fire()
+            self.state = dict(on._overlay)
         self.window = window
         return before, log
 
@@ -199,8 +201,27 @@ class WindowsSetup(unittest.TestCase):
     def test_none_mode_leaves_focus_alone(self):
         before, _ = self.run_setup("none")
         self.assertEqual(self.calls(before, "GetForegroundWindow"), [])
-        self.assertNotIn("previous_foreground", on._overlay)
+        self.assertNotIn("previous_foreground", self.state)
         self.assertEqual(self.window.events.loaded.handlers, [])
+
+    def test_click_through_toggle_only_changes_transparent_bit(self):
+        log = []
+        api = fake_api(log, exstyle=on.overlay_exstyle(0x100))
+        on._win_set_click_through(api, 0x1234, False)
+        on._win_set_click_through(api, 0x1234, True)
+        writes = [c[3] for c in self.calls(log, "SetWindowLong")]
+        base = on.overlay_exstyle(0x100)
+        self.assertEqual(writes, [base & ~on.WS_EX_TRANSPARENT, base])
+
+    def test_hit_poller_started_after_show(self):
+        with mock.patch.object(on, "_start_hit_poller") as start:
+            self.run_setup("dwm")
+        self.assertEqual(start.call_count, 1)
+
+    def test_no_hit_poller_in_none_mode(self):
+        with mock.patch.object(on, "_start_hit_poller") as start:
+            self.run_setup("none")
+        start.assert_not_called()
 
     def test_none_mode_only_places_window(self):
         before, _ = self.run_setup("none")
@@ -208,6 +229,74 @@ class WindowsSetup(unittest.TestCase):
         self.assertEqual(self.calls(before, "SetLayeredWindowAttributes"), [])
         self.assertEqual(self.calls(before, "DwmSetWindowAttribute"), [])
         self.assertEqual(len(self.calls(before, "SetWindowPos")), 1)
+
+
+class HitRect(unittest.TestCase):
+    SCREEN = (0, 0, 1920, 1080)
+
+    def test_point_inside_rect(self):
+        self.assertTrue(on.hit_test((100, 100), self.SCREEN, (80, 90, 40, 20, 1), 1))
+
+    def test_point_outside_rect(self):
+        self.assertFalse(on.hit_test((79, 100), self.SCREEN, (80, 90, 40, 20, 1), 1))
+        self.assertFalse(on.hit_test((100, 110), self.SCREEN, (80, 90, 40, 20, 1), 1))
+
+    def test_css_px_scaled_to_physical_px(self):
+        rect = (80, 80, 40, 20, 1.25)  # physical 100..149 x 100..124
+        self.assertTrue(on.hit_test((100, 100), self.SCREEN, rect, 1.25))
+        self.assertTrue(on.hit_test((149, 124), self.SCREEN, rect, 1.25))
+        self.assertFalse(on.hit_test((150, 100), self.SCREEN, rect, 1.25))
+        self.assertFalse(on.hit_test((100, 125), self.SCREEN, rect, 1.25))
+
+    def test_window_origin_is_added(self):
+        window = (1920, -200, 2560, 1440)
+        self.assertTrue(on.hit_test((2020, -100), window, (80, 90, 40, 20, 1), 1))
+        self.assertFalse(on.hit_test((100, 100), window, (80, 90, 40, 20, 1), 1))
+
+    def test_no_rect_never_hits(self):
+        self.assertFalse(on.hit_test((100, 100), self.SCREEN, None, 1))
+
+    def test_set_hit_rect_stores_rect(self):
+        with mock.patch.dict(on._overlay, {}, clear=True):
+            on.set_hit_rect((1, 2, 3, 4, 1.5))
+            self.assertEqual(on._overlay["hit_rect"], (1, 2, 3, 4, 1.5))
+            on.set_hit_rect(None)
+            self.assertIsNone(on._overlay["hit_rect"])
+
+
+class HitPoll(unittest.TestCase):
+    """_hit_poll_step: switch click-through only on changes."""
+
+    def setUp(self):
+        self.calls = []
+        self.state = {"click_through": True, "hit_rect": (80, 90, 40, 20, 1)}
+
+    def step(self, cursor):
+        on._hit_poll_step(self.state, cursor, (0, 0, 1920, 1080), self.calls.append, lambda r: 1)
+
+    def test_entering_and_leaving_switch_once_each(self):
+        self.step((0, 0))
+        self.assertEqual(self.calls, [])
+        self.step((100, 100))
+        self.step((101, 100))
+        self.assertEqual(self.calls, [False])
+        self.step((0, 0))
+        self.assertEqual(self.calls, [False, True])
+
+    def test_rect_cleared_while_cursor_rests_on_button(self):
+        # A phone connects while the cursor sits on the button: the overlay
+        # must become click-through again without the cursor moving.
+        self.step((100, 100))
+        self.state["hit_rect"] = None
+        self.step((100, 100))
+        self.assertEqual(self.calls, [False, True])
+        self.step((100, 100))
+        self.assertEqual(self.calls, [False, True])
+
+    def test_no_window_rect_means_click_through(self):
+        self.step((100, 100))
+        on._hit_poll_step(self.state, (100, 100), None, self.calls.append, lambda r: 1)
+        self.assertEqual(self.calls, [False, True])
 
 
 class Dispatch(unittest.TestCase):

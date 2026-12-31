@@ -12,6 +12,8 @@ Entry points used by laser_overlay.py:
                                in the coordinate space mouse injection uses
   overlay_rect()               the overlay window's actual rectangle in that
                                same space (clicker mode maps the page onto it)
+  set_hit_rect(rect)           the one page area that takes clicks (the QR
+                               screen's Exit button), or None
 
 Nothing here imports platform modules at import time, so the file loads on
 every OS.
@@ -38,6 +40,7 @@ WIN_TRANSPARENCY_MODES = ("dwm", "colorkey", "none")
 COLOR_KEY_RGB = (1, 0, 1)
 
 KEEP_ON_TOP_INTERVAL_S = 2.0
+HIT_POLL_INTERVAL_S = 0.05
 
 # The single overlay window, filled in by configure_window's hooks.
 _overlay = {}
@@ -81,6 +84,52 @@ def overlay_rect():
         except Exception:
             return _overlay.get("mac_rect")
     return None
+
+
+def set_hit_rect(rect):
+    """rect: (x, y, w, h, scale) in page CSS px with scale = devicePixelRatio,
+    or None. While the cursor is inside it the overlay takes clicks; it stays
+    click-through everywhere else. A poller thread (macOS, Windows) applies it."""
+    _overlay["hit_rect"] = tuple(rect) if rect else None
+
+
+def hit_test(cursor, window_rect, rect, os_scale):
+    """Is cursor (overlay_rect() space) inside the page rect? os_scale turns
+    CSS px into that space: devicePixelRatio on Windows, 1 on macOS."""
+    if rect is None or window_rect is None or cursor is None:
+        return False
+    x, y, w, h = rect[:4]
+    left = window_rect[0] + x * os_scale
+    top = window_rect[1] + y * os_scale
+    return (left <= cursor[0] < left + w * os_scale
+            and top <= cursor[1] < top + h * os_scale)
+
+
+def _hit_poll_step(state, cursor, window_rect, set_click_through, os_scale_from_rect):
+    """One poll: click-through unless the cursor is over the hit rect.
+    Calls set_click_through(bool) only when the wanted state changes."""
+    rect = state.get("hit_rect")
+    scale = os_scale_from_rect(rect) if rect else 1
+    want = not hit_test(cursor, window_rect, rect, scale)
+    if want != state.get("click_through", True):
+        set_click_through(want)
+        state["click_through"] = want
+
+
+def _start_hit_poller(state, get_cursor, get_window_rect, set_click_through,
+                      os_scale_from_rect, alive):
+    def poll():
+        while alive():
+            try:
+                _hit_poll_step(state, get_cursor(), get_window_rect(),
+                               set_click_through, os_scale_from_rect)
+            except Exception as err:  # never let the poller die silently
+                print("Exit button hit test failed: {}".format(err), file=sys.stderr)
+                return
+            time.sleep(HIT_POLL_INTERVAL_S)
+
+    state["click_through"] = True
+    threading.Thread(target=poll, daemon=True).start()
 
 
 def configure_window(window, args):
@@ -150,6 +199,27 @@ def _mac_configure(window, args):
 
     _overlay["native"] = native
     _overlay["mac_rect"] = _mac_quartz_rect(native.frame())
+    _mac_start_hit_poller(native)
+
+
+def _mac_start_hit_poller(native):
+    """Let the Exit button take clicks: setIgnoresMouseEvents_ is switched
+    off while the cursor is over it (AppKit, so on the main thread)."""
+    try:
+        import Quartz
+        from PyObjCTools import AppHelper
+    except ImportError:
+        return
+
+    def cursor():
+        point = Quartz.CGEventGetLocation(Quartz.CGEventCreate(None))
+        return (point.x, point.y)  # global points, top-left origin
+
+    def set_click_through(flag):
+        AppHelper.callAfter(native.setIgnoresMouseEvents_, flag)
+
+    _start_hit_poller(_overlay, cursor, overlay_rect, set_click_through,
+                      lambda rect: 1, lambda: _overlay.get("native") is not None)
 
 
 def _mac_quartz_rect(frame):
@@ -269,6 +339,7 @@ def _win_api():
     ]
     user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
     user32.IsWindow.argtypes = [wintypes.HWND]
+    user32.GetCursorPos.argtypes = [ctypes.POINTER(wintypes.POINT)]
     user32.GetForegroundWindow.restype = wintypes.HWND
     user32.SetForegroundWindow.argtypes = [wintypes.HWND]
     gdi32.CreateRectRgn.restype = wintypes.HRGN
@@ -367,6 +438,7 @@ def _win_before_show(window, args, state):
         state["rect"] = rects[0]
 
     mode = args.win_transparency
+    state["mode"] = mode
     if mode != "none":
         api["set_long"](hwnd, GWL_EXSTYLE, overlay_exstyle(api["get_long"](hwnd, GWL_EXSTYLE)))
         # A layered window draws nothing until its attributes are set.
@@ -406,6 +478,35 @@ def _win_after_show(state):
 
     state["keeper"] = threading.Thread(target=keep_on_top, daemon=True)
     state["keeper"].start()
+
+    if state.get("mode", "none") != "none":
+        _win_start_hit_poller(api, state)
+
+
+def _win_start_hit_poller(api, state):
+    """Let the Exit button take clicks: WS_EX_TRANSPARENT is cleared while
+    the cursor is over it. Plain Win32 on the saved hwnd (worker thread)."""
+    hwnd = state["hwnd"]
+    user32, wintypes, ctypes = api["user32"], api["wintypes"], api["ctypes"]
+
+    def cursor():
+        point = wintypes.POINT()
+        if user32.GetCursorPos(ctypes.byref(point)):
+            return (point.x, point.y)
+        return None
+
+    _start_hit_poller(state, cursor, overlay_rect,
+                      lambda flag: _win_set_click_through(api, hwnd, flag),
+                      lambda rect: rect[4], lambda: user32.IsWindow(hwnd))
+
+
+def _win_set_click_through(api, hwnd, click_through):
+    style = api["get_long"](hwnd, GWL_EXSTYLE)
+    if click_through:
+        style |= WS_EX_TRANSPARENT
+    else:
+        style &= ~WS_EX_TRANSPARENT
+    api["set_long"](hwnd, GWL_EXSTYLE, style)
 
 
 def _win_place(api, hwnd, rect, extra_flags, only_if_moved=False):
