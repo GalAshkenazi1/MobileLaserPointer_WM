@@ -124,6 +124,15 @@ came from.
   window stays click-through. This was the Windows session's call, not the
   user's; quit with Ctrl+C there.
 - **`easy_drag=False`**, or clicking Exit starts pywebview's window drag.
+- **Motion permission is per website on iPhone.** A githack test link is a
+  new site, so iOS asks again. Without permission, no motion data reaches the
+  host, every fit fails, and calibration loops (2026-12-31: this was the
+  cause, though the user first thought they had allowed it). The host now
+  says "No motion data is coming from the phone". The phone's own "Motion
+  access was denied" text is still overwritten by the calibration hint
+  (`setUiState` → `render` → `defaultHint`). That's a known gap, not yet
+  fixed. githack also shows an "External Content Notice" first: tap **Open
+  the page**.
 - **Debugging the launcher in-process:** it re-runs itself inside `.venv` as a
   child. Set `LASER_OVERLAY_BOOTSTRAPPED=1` and run `.venv/bin/python` to stay
   in one process (needed for monkey-patching or thread dumps).
