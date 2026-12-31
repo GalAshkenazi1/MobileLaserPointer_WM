@@ -252,7 +252,8 @@ hidden and Mark taps did nothing. Causes/handling:
   card around it stays click-through, and a click ends the launcher with
   code 0. macOS: with the deferred destroy, a click ends the launcher in
   about 0.4 s (code 0), and the first click works (it doesn't just activate
-  the window): tested by the user.
+  the window): tested by the user. Windows retested by the user with the
+  deferred destroy: still works.
 - Native code lives in `overlay_native.py`; `before_show` runs synchronously on
   the GUI thread (safe for AppKit / WinForms), other pywebview events on worker
   threads (Windows: only plain Win32 calls on the saved hwnd there).
