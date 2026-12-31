@@ -103,8 +103,10 @@ came from.
 - **Keep the credits.** Daniel Anderson created the project
   (https://github.com/AndersonDaniel/MobileLaserPointer), showed it to the
   user (Gal Ashkenazi) and let Gal run with it; this repo is Gal's fork.
-  The README has one credit line under the intro, with links. The user removed
-  a longer Credits section as too big, so don't add one back. Each source file
+  The README has a credit line under the intro (links to both GitHub
+  profiles only) and a Credits section at the end. That section holds the
+  original repo link, the lasers-in-space reference and the vendored
+  libraries. The user trims it by hand, so keep its wording. Each source file
   starts with one line: "Phone Laser Pointer: created by Daniel Anderson
   (https://github.com/AndersonDaniel), extended by Gal Ashkenazi
   (https://github.com/GalAshkenazi1)." HTML pages also have
