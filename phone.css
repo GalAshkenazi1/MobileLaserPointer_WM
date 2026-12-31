@@ -1,3 +1,6 @@
+/* Phone Laser Pointer. Created by Daniel Anderson (https://github.com/AndersonDaniel/MobileLaserPointer),
+   extended by Gal Ashkenazi (https://github.com/GalAshkenazi1/MobileLaserPointer_WM). */
+
 /* Phone controller: a "remote" held in one hand. The remote hugs the thumb
    side (right by default, mirrored with body.left-handed); rarely used
    actions sit at the top. Visibility is driven by body classes:

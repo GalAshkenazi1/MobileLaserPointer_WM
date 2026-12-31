@@ -1,3 +1,5 @@
+# Phone Laser Pointer, created by Daniel Anderson (https://github.com/AndersonDaniel/MobileLaserPointer).
+# Written for the fork by Gal Ashkenazi (https://github.com/GalAshkenazi1/MobileLaserPointer_WM).
 """OS mouse control for clicker mode.
 
 The host page (running in the overlay WebView) calls MouseApi through

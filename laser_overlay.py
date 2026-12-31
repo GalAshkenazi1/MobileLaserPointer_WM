@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Phone Laser Pointer. Created by Daniel Anderson (https://github.com/AndersonDaniel/MobileLaserPointer),
+# extended by Gal Ashkenazi (https://github.com/GalAshkenazi1/MobileLaserPointer_WM).
 """Transparent overlay launcher (macOS and Windows) for the phone laser pointer.
 
 The WebView runs the existing host logic unchanged. Python only:
