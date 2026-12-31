@@ -349,6 +349,44 @@ class LauncherArgs(unittest.TestCase):
             self.parse(["--phone-url", "http://example.com/phone.html"])
 
 
+class LauncherApi(unittest.TestCase):
+    """The js_api object the overlay page calls (window.pywebview.api)."""
+
+    def setUp(self):
+        import laser_overlay
+        self.lo = laser_overlay
+        self.window = mock.Mock()
+
+    def test_exit_destroys_the_window(self):
+        api = self.lo.OverlayApi(lambda: self.window)
+        api.exit_overlay()
+        self.window.destroy.assert_called_once_with()
+
+    def test_set_hit_rect_passes_rect_to_native(self):
+        api = self.lo.OverlayApi(lambda: self.window)
+        with mock.patch.object(on, "set_hit_rect") as native:
+            api.set_hit_rect(1, 2, 3, 4, 1.5)
+            api.set_hit_rect()
+        self.assertEqual(native.call_args_list, [mock.call((1, 2, 3, 4, 1.5)), mock.call(None)])
+
+    def test_plain_api_has_no_clicker_methods(self):
+        # host.js turns clicker mode on when api.mouse_frame exists.
+        api = self.lo.OverlayApi(lambda: self.window)
+        self.assertFalse(hasattr(api, "mouse_frame"))
+
+    def test_clicker_api_delegates_mouse_methods(self):
+        mouse = mock.Mock()
+        api = self.lo.ClickerOverlayApi(mouse, lambda: self.window)
+        api.mouse_frame(0.5, 0.5, [["down", "left"]])
+        api.mouse_status(True)
+        api.mouse_release_all()
+        mouse.mouse_frame.assert_called_once_with(0.5, 0.5, [["down", "left"]])
+        mouse.mouse_status.assert_called_once_with(True)
+        mouse.mouse_release_all.assert_called_once_with()
+        api.exit_overlay()
+        self.window.destroy.assert_called_once_with()
+
+
 class FirstRunSetup(unittest.TestCase):
     """ensure_environment(): create .venv, install, relaunch, without network."""
 

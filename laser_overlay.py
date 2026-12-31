@@ -112,6 +112,42 @@ class ThreadingHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
     daemon_threads = True
 
 
+class OverlayApi:
+    """Methods the overlay page calls as window.pywebview.api.<name>().
+    Underscore attributes are not exposed to JavaScript."""
+
+    def __init__(self, window_getter):
+        self._window = window_getter  # () -> the pywebview window, or None
+
+    def exit_overlay(self):
+        """The QR screen's Exit button: close the overlay, ending the launcher."""
+        window = self._window()
+        if window is not None:
+            window.destroy()
+
+    def set_hit_rect(self, x=None, y=None, w=None, h=None, scale=1):
+        """Where the Exit button is (CSS px), or no args when it is hidden."""
+        overlay_native.set_hit_rect(None if x is None else (x, y, w, h, scale))
+
+
+class ClickerOverlayApi(OverlayApi):
+    """OverlayApi plus clicker mode. host.js turns clicker mode on only when
+    mouse_frame exists, so these live in a subclass."""
+
+    def __init__(self, mouse_api, window_getter):
+        super().__init__(window_getter)
+        self._mouse = mouse_api
+
+    def mouse_status(self, prompt=False):
+        return self._mouse.mouse_status(prompt)
+
+    def mouse_frame(self, u=None, v=None, events=None):
+        return self._mouse.mouse_frame(u, v, events)
+
+    def mouse_release_all(self):
+        return self._mouse.mouse_release_all()
+
+
 def load_config():
     if not CONFIG_PATH.exists():
         return {}
@@ -217,6 +253,14 @@ def main():
             if not status["available"] and status["message"]:
                 print("Clicker mode: " + status["message"], file=sys.stderr)
 
+        window_ref = {}
+        if args.test_pattern:
+            js_api = None
+        elif mouse_api:
+            js_api = ClickerOverlayApi(mouse_api, lambda: window_ref.get("window"))
+        else:
+            js_api = OverlayApi(lambda: window_ref.get("window"))
+
         window = webview.create_window(
             "Phone Laser Overlay",
             overlay_url,
@@ -229,8 +273,9 @@ def main():
             shadow=False,
             on_top=True,
             background_color="#000000",
-            js_api=mouse_api,
+            js_api=js_api,
         )
+        window_ref["window"] = window
 
         overlay_native.configure_window(window, args)
         window.events.closed += httpd.shutdown
