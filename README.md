@@ -6,7 +6,7 @@ ready. The laser shows over slides, videos or any other app.
 
 <p align="center">
   <img src="docs/images/remote-modes.png" width="820"
-       alt="The phone remote in four states: laser, clicker with L and R keys and a scroll ring, calibration with a map of the five targets, and paused with a Resume button.">
+       alt="The phone remote in four states: laser, clicker with L and R keys and a scroll ring, calibration with a map of the five targets, and paused with a Resume button. Each has the red power button and the info button at the top right.">
 </p>
 <p align="center"><sub>The phone remote: laser, clicker, calibration, paused.</sub></p>
 
@@ -56,6 +56,12 @@ Scan the QR code with the phone's camera and open the link. The phone shows a
 remote: tap **Connect** in its centre. On iPhone, allow motion access when asked.
 If the remote says **Motion off**, tap the **ⓘ** button at the top for how to
 allow it on iPhone or Android.
+
+<p align="center">
+  <img src="docs/images/remote-motion.png" width="620"
+       alt="Three phone screens: the remote showing Motion off with an Allow button and a highlighted info button, then the Motion access help sheet with its iPhone steps, and with its Android steps.">
+</p>
+<p align="center"><sub>Motion off, and the ⓘ help for iPhone and Android.</sub></p>
 
 ### 4. Calibrate
 
