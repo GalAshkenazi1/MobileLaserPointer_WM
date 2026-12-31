@@ -218,7 +218,9 @@ def _mac_start_hit_poller(native):
     def set_click_through(flag):
         AppHelper.callAfter(native.setIgnoresMouseEvents_, flag)
 
-    _start_hit_poller(_overlay, cursor, overlay_rect, set_click_through,
+    # The window never moves: use the rect computed on the main thread rather
+    # than reading AppKit (overlay_rect) from this worker thread.
+    _start_hit_poller(_overlay, cursor, lambda: _overlay.get("mac_rect"), set_click_through,
                       lambda rect: 1, lambda: _overlay.get("native") is not None)
 
 

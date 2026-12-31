@@ -299,6 +299,31 @@ class HitPoll(unittest.TestCase):
         self.assertEqual(self.calls, [False, True])
 
 
+class MacHitPoller(unittest.TestCase):
+    """macOS poller wiring, with fake Quartz / PyObjCTools modules."""
+
+    def test_uses_cached_rect_and_main_thread_toggle(self):
+        after = mock.Mock()
+        quartz = types.SimpleNamespace(
+            CGEventCreate=lambda _: "event",
+            CGEventGetLocation=lambda _: types.SimpleNamespace(x=10.0, y=20.0))
+        apphelper = types.SimpleNamespace(callAfter=after)
+        pyobjctools = types.SimpleNamespace(AppHelper=apphelper)
+        native = mock.Mock()
+        modules = {"Quartz": quartz, "PyObjCTools": pyobjctools, "PyObjCTools.AppHelper": apphelper}
+        with mock.patch.dict(sys.modules, modules), \
+                mock.patch.dict(on._overlay, {"mac_rect": (0, 25, 1440, 875)}, clear=True), \
+                mock.patch.object(on, "_start_hit_poller") as start, \
+                mock.patch.object(on, "overlay_rect", side_effect=AssertionError("AppKit off the main thread")):
+            on._mac_start_hit_poller(native)
+            _state, get_cursor, get_window_rect, set_click_through, scale, _alive = start.call_args[0]
+            self.assertEqual(get_cursor(), (10.0, 20.0))
+            self.assertEqual(get_window_rect(), (0, 25, 1440, 875))
+            set_click_through(False)
+        after.assert_called_once_with(native.setIgnoresMouseEvents_, False)
+        self.assertEqual(scale((1, 2, 3, 4, 2.0)), 1)
+
+
 class Dispatch(unittest.TestCase):
     def test_other_os_warns_without_hooks(self):
         window = fake_window()
