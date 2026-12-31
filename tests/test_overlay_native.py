@@ -23,15 +23,15 @@ class FakeEvent:
         self.handlers.append(fn)
         return self
 
-    def fire(self):
+    def fire(self, *args):
         for fn in self.handlers:
-            fn()
+            fn(*args)
 
 
 def fake_window(hwnd=0x1234):
     handle = types.SimpleNamespace(ToInt64=lambda: hwnd)
     return types.SimpleNamespace(
-        events=types.SimpleNamespace(before_show=FakeEvent(), shown=FakeEvent()),
+        events=types.SimpleNamespace(before_show=FakeEvent(), shown=FakeEvent(), loaded=FakeEvent()),
         native=types.SimpleNamespace(Handle=handle),
     )
 
@@ -49,6 +49,8 @@ def fake_api(log, exstyle=0x100):
     names = ["SetWindowPos", "SetLayeredWindowAttributes", "GetWindowRect"]
     user32 = types.SimpleNamespace(**{n: FakeFn(log, n) for n in names})
     user32.IsWindow = lambda hwnd: False  # keeper thread exits immediately
+    user32.GetForegroundWindow = FakeFn(log, "GetForegroundWindow", 0x9999)
+    user32.SetForegroundWindow = FakeFn(log, "SetForegroundWindow")
     gdi32 = types.SimpleNamespace(CreateRectRgn=FakeFn(log, "CreateRectRgn", 77),
                                   DeleteObject=FakeFn(log, "DeleteObject"))
     dwmapi = types.SimpleNamespace(DwmEnableBlurBehindWindow=FakeFn(log, "DwmEnableBlurBehindWindow", 0),
@@ -104,6 +106,7 @@ class WindowsSetup(unittest.TestCase):
             window.events.before_show.fire()
             before = list(log)
             window.events.shown.fire()
+        self.window = window
         return before, log
 
     def calls(self, log, name):
@@ -153,6 +156,51 @@ class WindowsSetup(unittest.TestCase):
             before, _ = self.run_setup(mode)
             self.assertEqual(self.backdrop_calls(before),
                              [(0x1234, on.DWMWA_SYSTEMBACKDROP_TYPE, on.DWMSBT_NONE)], mode)
+
+    def test_activation_gives_focus_back(self):
+        # pywebview's transparent-window hack calls form.Activate() on the
+        # first navigation; the overlay must hand the focus straight back.
+        log = []
+        api = fake_api(log)
+        foreground = [0x9999]  # the terminal / presentation, at launch
+        api["user32"].GetForegroundWindow = lambda: foreground[0]
+        api["user32"].SetForegroundWindow = lambda h: (log.append(("SetForegroundWindow", h)),
+                                                       foreground.__setitem__(0, h))
+        window = fake_window()
+        args = types.SimpleNamespace(display=0, win_transparency="dwm", screensaver_level=False)
+        with mock.patch.object(on, "IS_MAC", False), mock.patch.object(on, "IS_WINDOWS", True), \
+                mock.patch.object(on, "_win_api", lambda: api), \
+                mock.patch.object(on, "display_rects", lambda: self.RECTS), \
+                mock.patch.object(on, "_win_set_form_backcolor", lambda *a: None):
+            on.configure_window(window, args)
+            foreground[0] = 0x1234  # creating the form took the focus
+            window.events.before_show.fire()
+            self.assertEqual(self.calls(log, "SetForegroundWindow"), [("SetForegroundWindow", 0x9999)])
+            foreground[0] = 0x1234  # form.Activate() on the first navigation
+            window.events.loaded.fire()
+        self.assertEqual(len(self.calls(log, "SetForegroundWindow")), 2)
+        self.assertEqual(foreground[0], 0x9999)
+
+    def test_no_focus_handback_when_overlay_was_foreground(self):
+        log = []
+        api = fake_api(log)
+        api["user32"].GetForegroundWindow = FakeFn(log, "GetForegroundWindow", 0x1234)
+        window = fake_window()
+        args = types.SimpleNamespace(display=0, win_transparency="dwm", screensaver_level=False)
+        with mock.patch.object(on, "IS_MAC", False), mock.patch.object(on, "IS_WINDOWS", True), \
+                mock.patch.object(on, "_win_api", lambda: api), \
+                mock.patch.object(on, "display_rects", lambda: self.RECTS), \
+                mock.patch.object(on, "_win_set_form_backcolor", lambda *a: None):
+            on.configure_window(window, args)
+            window.events.before_show.fire()
+            window.events.loaded.fire()
+        self.assertEqual(self.calls(log, "SetForegroundWindow"), [])
+
+    def test_none_mode_leaves_focus_alone(self):
+        before, _ = self.run_setup("none")
+        self.assertEqual(self.calls(before, "GetForegroundWindow"), [])
+        self.assertNotIn("previous_foreground", on._overlay)
+        self.assertEqual(self.window.events.loaded.handlers, [])
 
     def test_none_mode_only_places_window(self):
         before, _ = self.run_setup("none")

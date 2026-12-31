@@ -89,11 +89,19 @@ def configure_window(window, args):
         window.events.before_show += lambda: _mac_configure(window, args)
     elif IS_WINDOWS:
         state = _overlay
+        state.pop("previous_foreground", None)
         # before_show runs synchronously on the GUI thread, before the first
         # Show(): the safe place to touch the WinForms form.
         window.events.before_show += lambda: _win_before_show(window, args, state)
         # shown runs on a worker thread: only plain Win32 calls on the hwnd.
         window.events.shown += lambda: _win_after_show(state)
+        if args.win_transparency != "none":
+            # The form takes the focus as soon as it is created; remember who
+            # had it now, while the launcher is the only thing running.
+            state["previous_foreground"] = _win_api()["user32"].GetForegroundWindow()
+            # loaded fires after the navigation that pywebview's hack
+            # activates the form on (worker thread).
+            window.events.loaded += lambda: _win_give_back_focus(_win_api(), state)
     else:
         print(
             "Native overlay flags are only implemented for macOS and Windows; "
@@ -261,6 +269,8 @@ def _win_api():
     ]
     user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
     user32.IsWindow.argtypes = [wintypes.HWND]
+    user32.GetForegroundWindow.restype = wintypes.HWND
+    user32.SetForegroundWindow.argtypes = [wintypes.HWND]
     gdi32.CreateRectRgn.restype = wintypes.HRGN
     dwmapi.DwmSetWindowAttribute.argtypes = [
         wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
@@ -373,6 +383,7 @@ def _win_before_show(window, args, state):
         _win_disable_system_backdrop(api, hwnd)
 
     _win_place(api, hwnd, state.get("rect"), SWP_FRAMECHANGED)
+    _win_give_back_focus(api, state)
 
 
 def _win_after_show(state):
@@ -391,6 +402,7 @@ def _win_after_show(state):
         while api["user32"].IsWindow(hwnd):
             time.sleep(KEEP_ON_TOP_INTERVAL_S)
             _win_place(api, hwnd, state.get("rect"), 0, only_if_moved=True)
+            _win_give_back_focus(api, state)
 
     state["keeper"] = threading.Thread(target=keep_on_top, daemon=True)
     state["keeper"].start()
@@ -432,6 +444,20 @@ def _win_enable_per_pixel_alpha(api, hwnd):
                   .format(result & 0xFFFFFFFF), file=sys.stderr)
     finally:
         gdi32.DeleteObject(region)
+
+
+def _win_give_back_focus(api, state):
+    """Creating the form, and pywebview's transparent-window hack (Show() +
+    Activate() on the first navigation), both take the focus despite
+    WS_EX_NOACTIVATE. The overlay is click-through and not in Alt-Tab, so it
+    should never be the foreground window: return the focus to the window
+    that had it when the launcher started. Plain Win32, any thread."""
+    previous, hwnd = state.get("previous_foreground"), state.get("hwnd")
+    if not previous or not hwnd or previous == hwnd:
+        return
+    user32 = api["user32"]
+    if user32.GetForegroundWindow() == hwnd:
+        user32.SetForegroundWindow(previous)
 
 
 def _win_disable_system_backdrop(api, hwnd):
