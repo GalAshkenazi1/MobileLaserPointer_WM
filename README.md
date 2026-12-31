@@ -4,6 +4,12 @@ Use your phone as a laser pointer, or as a mouse, on your computer screen.
 There's no app to install: scan a QR code, point at five targets, and you're
 ready. The laser shows over slides, videos or any other app.
 
+<p align="center">
+  <img src="docs/images/remote-modes.png" width="820"
+       alt="The phone remote in four states: laser, clicker with L and R keys and a scroll ring, calibration with a map of the five targets, and paused with a Resume button.">
+</p>
+<p align="center"><sub>The phone remote: laser, clicker, calibration, paused.</sub></p>
+
 **[How to use](#how-to-use)** · **[Features](#features)** ·
 **[Troubleshooting](#troubleshooting)** · **[Technical details](#technical-details)**
 
@@ -61,6 +67,12 @@ That's it.
 ---
 
 ## Features
+
+<p align="center">
+  <img src="docs/images/remote-options.png" width="620"
+       alt="Three phone screens: the color box with 12 hues open, auto-pause switched off with the Pause button highlighted, and the left-handed layout with the remote on the left edge.">
+</p>
+<p align="center"><sub>Color box, auto-pause off, left-handed.</sub></p>
 
 ### Laser pointer over any app
 
