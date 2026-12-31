@@ -1,5 +1,4 @@
-// Phone Laser Pointer. Created by Daniel Anderson (https://github.com/AndersonDaniel/MobileLaserPointer),
-// extended by Gal Ashkenazi (https://github.com/GalAshkenazi1/MobileLaserPointer_WM).
+// Phone Laser Pointer: created by Daniel Anderson (https://github.com/AndersonDaniel), extended by Gal Ashkenazi (https://github.com/GalAshkenazi1).
 
 // Connection/orientation flow kept as close as possible to the reference:
 // https://github.com/andersource/andersource.github.io/blob/master/static/lasers-in-space-client.html
