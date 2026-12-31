@@ -267,9 +267,7 @@ newer shared page, because new messages are additive.
 | `desktop-config.example.json` | Example launcher configuration |
 | `vendor/` | three.js, PeerJS, qrcode.js, NoSleep.js, and the Atkinson Hyperlegible font (`vendor/fonts/`, OFL) |
 | `tests/` | Automated tests that need no browser or phone |
-| `docs/plan.md` | Design notes for pause/resume, Windows support and clicker mode |
-| `docs/test-checklist.md` | Manual test checklist for real phones and Windows |
-| `DEVLOG.md` | Developer log: protocol, internals, decisions |
+| `docs/images/` | The screenshots in this README |
 
 <details>
 <summary><b>Calibration</b></summary>
@@ -369,5 +367,5 @@ These tests run with plain Node and Python, with no packages to install.
 - **Python tests** cover the launcher, the window settings and the mouse
   backend.
 
-The Windows code is tested against a fake Windows API. Use
-`docs/test-checklist.md` for checks on real devices.
+The Windows code is tested against a fake Windows API, so check changes on
+a real Windows PC and a real phone too.
