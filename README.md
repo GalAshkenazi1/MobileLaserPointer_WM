@@ -131,10 +131,14 @@ Point at the screen and the mouse cursor goes there. It uses the same
 calibration as the laser. Clicker mode works with the overlay only.
 
 1. Slide the switch on the remote to **Clicker**.
-2. Press and hold the centre button, then aim: the cursor follows.
+2. Press and hold the centre button, then aim: after a moment the cursor
+   follows.
 3. **Double-tap** the centre button to click. Double-tap and hold to drag.
 4. Tap **L** or **R** on the ring for a left or right click; tap **L** twice
-   to double-click.
+   to double-click. Hold **L** to drag.
+
+Taps never move the cursor: they click right where it is. Only a press held
+longer than a quarter of a second moves it, so aim first, let go, then tap.
 5. Run your thumb around the ring to scroll. Clockwise scrolls down.
 
 The remote sits under your thumb, so one hand is enough. Pause and Resume work

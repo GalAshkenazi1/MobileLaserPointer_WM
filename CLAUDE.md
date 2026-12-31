@@ -90,6 +90,10 @@ came from.
   `host_info.features`. Old launchers keep talking to the newest phone page.
 - **Spot colour is set in JS** (`background`, `boxShadow`), not through CSS
   variables inside gradients: WebKit doesn't re-evaluate those.
+- **Clicker taps never move the cursor.** A press only makes it follow after
+  `HOLD_TO_MOVE_MS` (250 ms); until then the heartbeat says `follow:false`.
+  The user asked for this because tapping tilts the phone. Don't make taps
+  follow again.
 - **Clicker ordering:** at most one `mouse_frame` call in flight; batch events in
   order. pywebview runs js_api calls on separate threads, so a reordered
   button-up would leave a button stuck.

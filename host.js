@@ -765,7 +765,12 @@ window.onload = function() {
                     mouse.following = false;
                     return;
                 }
-                if (!uv) return;
+                if (!uv || clone.follow === false) {
+                    // A tap: click where the cursor is. When the press turns
+                    // into a hold, following starts fresh at the aim.
+                    if (uv) mouse.following = false;
+                    return;
+                }
 
                 if (!mouse.following) {
                     // Fresh hold: start the filter at the current aim instead
@@ -888,6 +893,10 @@ window.onload = function() {
                     if (laserClone && laserClone.calibrated) {
                         laserClone.laserOn = true;
                         laserClone.lastLaserOn = Date.now();
+                        // Clicker: follow:false = a press still short enough
+                        // to be a tap; keep buttons held, don't move. Older
+                        // phones send no field and always follow.
+                        laserClone.follow = data.follow !== false;
                     }
                 } else if (data.type === 'laser_off') {
                     if (clones[conn.uuid]) clones[conn.uuid].laserOn = false;

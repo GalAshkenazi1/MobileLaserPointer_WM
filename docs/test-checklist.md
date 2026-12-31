@@ -38,6 +38,8 @@ macOS: the first switch to Clicker opens the Accessibility prompt. Grant it to t
 - [ ] The **Laser / Clicker** switch only appears in the launcher, not in the browser host (`index.html`).
 - [ ] Hold the centre button: the cursor goes where the laser would. Release: it stays.
 - [ ] Double-tap the centre button = click. Double-tap and hold, move the phone, release: drags.
+- [ ] Aim, let go, then tilt the phone away and double-tap (or tap L): the click lands where the cursor was, which doesn't jump.
+- [ ] Holding the centre button starts moving the cursor after about a quarter second, and doesn't feel laggy.
 - [ ] L tap = click; L tapped twice = double-click (e.g. open a file or select a word).
 - [ ] R tap opens a context menu.
 - [ ] Turning a thumb around the ring scrolls; clockwise scrolls down.

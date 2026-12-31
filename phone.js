@@ -28,6 +28,10 @@ function genIdAndColor() {
 // double-tap clicks and double-tap-and-hold drags.
 const DOUBLE_TAP_MS = 300;
 const TAP_MAX_MS = 250;
+// Clicker: a press only moves the cursor once it lasts longer than a tap, so
+// taps and double-taps click where the cursor already is. Until then the
+// heartbeat says follow:false (buttons stay held, the cursor stays still).
+const HOLD_TO_MOVE_MS = TAP_MAX_MS;
 // Scroll ring: degrees of thumb travel per scroll line (clockwise = down).
 const RING_DEG_PER_LINE = 15;
 // The screen sends host_alive every second. After this long without one
@@ -198,6 +202,8 @@ window.onload = function() {
     // it. While any is held the cursor follows the phone (laser heartbeat).
     var clickerHolds = {};
     var clickerInterval = null;
+    var clickerFollow = false;   // has a press outlasted a tap?
+    var followTimer = null;
     var triggerHold = null;      // which hold the centre button started
     var triggerDownAt = 0;
     var lastTapUpAt = -Infinity; // end of the last short move tap
@@ -401,16 +407,30 @@ window.onload = function() {
         return Object.keys(clickerHolds).length > 0;
     }
 
+    function sendClickerBeat() {
+        send({type: 'laser_on', follow: clickerFollow});
+    }
+
     function clickerHoldStart(name, element) {
         if (!calibrated || paused || outputMode !== 'mouse' || clickerHolds[name]) return false;
         var wasHolding = clickerHolding();
         clickerHolds[name] = element;
         element.classList.add('active');
-        // Heartbeat first, so the host is already following when a button
-        // press arrives.
+        // Heartbeat first, so the host already holds the pointer when a
+        // button press arrives. It starts still: see HOLD_TO_MOVE_MS.
         if (!wasHolding) {
-            send({type: 'laser_on'});
-            clickerInterval = setInterval(function() { send({type: 'laser_on'}); }, 200);
+            clickerFollow = false;
+            sendClickerBeat();
+            clickerInterval = setInterval(sendClickerBeat, 200);
+        }
+        if (!clickerFollow) {
+            if (followTimer) clearTimeout(followTimer);
+            followTimer = setTimeout(function() {
+                followTimer = null;
+                if (!clickerHolding()) return;
+                clickerFollow = true;
+                sendClickerBeat(); // start moving now, not at the next beat
+            }, HOLD_TO_MOVE_MS);
         }
         if (name !== 'move') send({type: 'btn', button: name, down: true});
         return true;
@@ -430,6 +450,11 @@ window.onload = function() {
                 clearInterval(clickerInterval);
                 clickerInterval = null;
             }
+            if (followTimer) {
+                clearTimeout(followTimer);
+                followTimer = null;
+            }
+            clickerFollow = false;
             send({type: 'laser_off'});
         }
     }

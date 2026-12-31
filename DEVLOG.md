@@ -51,7 +51,10 @@ third-party code is vendored in `vendor/` (three.js, PeerJS, qrcode.js, NoSleep.
 - Messages (JSON strings):
   - phone → host: `{color}`, orientation `{alpha,beta,gamma,dt_ms}`,
     `{type:'calibration_mark'}`, `{type:'recalibrate'}`, `{type:'set_color',color}`,
-    `{type:'laser_on'}` (200 ms heartbeat = "pointer active", laser or cursor),
+    `{type:'laser_on',follow?}` (200 ms heartbeat = "pointer active", laser or
+    cursor; clicker sends `follow:false` while a press is still tap-length:
+    buttons stay held, the cursor stays still. No field = follow, so old
+    phones behave as before),
     `{type:'laser_off'}`, `{type:'reset_mirror'}` (compat only, no UI),
     `{type:'pause'}`, `{type:'resume_mark',id}`, `{type:'mode',mode:'laser'|'mouse'}`,
     `{type:'btn',button:'left'|'right',down}`, `{type:'scroll',lines}`,
@@ -196,7 +199,13 @@ hidden and Mark taps did nothing. Causes/handling:
   (`MOUSE_SMOOTHING`, `?mouse_smoothing=0` disables) and a 150 ms freeze after
   each press/release (`MOUSE_CLICK_FREEZE_MS`).
 - The cursor follows while the phone holds Move, Left or Right (heartbeat =
-  `laser_on`). Absolute pointing makes "release Move, press Left" land in place.
+  `laser_on`), but only once a press outlasts a tap (`HOLD_TO_MOVE_MS` =
+  `TAP_MAX_MS`, 250 ms; `follow:false` until then, `follow:true` sent the
+  moment it passes). User request: with absolute pointing, a tap used to
+  snap the cursor to wherever the tilted phone aimed, so clicks missed. Now
+  taps, double-taps and L/R taps click where the cursor is; holding moves or
+  drags. The host keeps buttons held while `follow` is false and resets the
+  filter when following starts, so the hold begins at the aim.
 - One owner phone (`mouse.owner`). Buttons released on heartbeat lapse, pause,
   recalibrate, mode switch and disconnect; Python also has a 1.5 s watchdog and
   releases on window close.
