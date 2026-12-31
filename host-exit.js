@@ -1,5 +1,4 @@
-// Phone Laser Pointer, created by Daniel Anderson (https://github.com/AndersonDaniel/MobileLaserPointer).
-// Written for the fork by Gal Ashkenazi (https://github.com/GalAshkenazi1/MobileLaserPointer_WM).
+// Phone Laser Pointer: created by Daniel Anderson (https://github.com/AndersonDaniel), extended by Gal Ashkenazi (https://github.com/GalAshkenazi1).
 
 // Exit button on the overlay's QR screen (host-overlay.html only).
 // The overlay ignores clicks, so the launcher makes it take clicks only
