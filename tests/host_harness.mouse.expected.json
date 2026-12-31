@@ -189,6 +189,25 @@
   "detail": null
  },
  {
+  "check": "tap (follow:false) clicks in place, cursor never moves",
+  "ok": true,
+  "detail": [
+   [
+    "down",
+    "left"
+   ],
+   [
+    "up",
+    "left"
+   ]
+  ]
+ },
+ {
+  "check": "follow:true (and an old phone's plain heartbeat) moves it again",
+  "ok": true,
+  "detail": null
+ },
+ {
   "check": "lapsed heartbeat releases held button",
   "ok": true,
   "detail": [

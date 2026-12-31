@@ -449,6 +449,30 @@ const scenarios = {
         hold(conn, 32, 6, 4);
         check('stray up ignored', eventsSince(mark).length === 1);
 
+        // Tap: the phone's heartbeat says follow:false until a press lasts
+        // longer than a tap. Buttons stay down, the cursor never moves.
+        const still = (conn, ms, dx, dy) => {
+            for (let t = 0; t < ms; t += 16) {
+                if (t % 192 === 0) send(conn, { type: 'laser_on', follow: false });
+                aim(conn, dx, dy); frame();
+            }
+        };
+        hold(conn, 1000, 0, 0);
+        mark = mouseCalls.length;
+        still(conn, 48, -6, 5); // phone aimed away from the cursor
+        send(conn, { type: 'btn', button: 'left', down: true });
+        still(conn, 400, -6, 5); // longer than the click freeze and a heartbeat gap
+        send(conn, { type: 'btn', button: 'left', down: false });
+        still(conn, 32, -6, 5);
+        check('tap (follow:false) clicks in place, cursor never moves',
+            framesSince(mark).every(c => c.u === null) &&
+            JSON.stringify(eventsSince(mark)) === '[["down","left"],["up","left"]]', eventsSince(mark));
+        mark = mouseCalls.length;
+        send(conn, { type: 'laser_on', follow: true });
+        hold(conn, 200, -6, 5);
+        check('follow:true (and an old phone\'s plain heartbeat) moves it again',
+            framesSince(mark).some(c => c.u !== null));
+
         // Heartbeat lapse with a button held → released.
         send(conn, { type: 'btn', button: 'left', down: true });
         hold(conn, 32, 0, 0);
@@ -573,6 +597,31 @@ const scenarios = {
 
         trace.push({ sent1: conn.sent, sent2: conn2.sent });
     }
+};
+
+// A calibration that can't be fitted says why, then starts again.
+scenarios.calibfail = function() {
+    const status = () => document.getElementById('calibration-status').textContent;
+    const markAll = conn => AIMS.forEach(() => send(conn, { type: 'calibration_mark' }));
+
+    // No orientation packets at all (e.g. motion access never granted).
+    const conn = connectPhone();
+    send(conn, { color: 'hsl(10, 90%, 55%)' });
+    markAll(conn); frame(); snapshot('no motion data');
+    check('no motion data: says the phone sends none', /no motion data/i.test(status()), status());
+    check('no motion data: starts again at target 1',
+        conn.sent.slice(-1)[0].type === 'calibration_point' && conn.sent.slice(-1)[0].index === 0,
+        conn.sent.slice(-1)[0]);
+
+    // Motion data, but every mark aimed the same way.
+    for (let i = 0; i < 5; i++) orient(conn, ...BASE);
+    AIMS.forEach(() => { aim(conn, 0, 0); frame(); send(conn, { type: 'calibration_mark' }); });
+    frame(); snapshot('same aim');
+    check('same aim: says the points were too close together', /too close/i.test(status()), status());
+
+    // And a good calibration still works afterwards.
+    calibrate(conn); frame(); snapshot('good');
+    check('then calibrates normally', /^Calibrated/.test(status()), status());
 };
 
 // Leaving, both ways: a phone's power button (bye), the host's heartbeat,

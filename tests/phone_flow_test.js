@@ -271,6 +271,20 @@ function calibrate(p, features) {
     p.el('trigger').fire('lostpointercapture', ev());
     expect('hold moves, no click', !types(since(mark)).some(t => t.startsWith('btn')) &&
         types(since(mark))[0] === 'laser_on' && types(since(mark)).slice(-1)[0] === 'laser_off', types(since(mark)));
+    // Tap vs hold: the cursor follows only once a press outlasts a tap.
+    const follows = list => list.filter(m => m.type === 'laser_on').map(m => m.follow);
+    expect('hold: still at first, follows after a tap\'s length',
+        follows(since(mark))[0] === false && follows(since(mark)).includes(true) &&
+        follows(since(mark)).indexOf(true) > 0, follows(since(mark)));
+    p.advance(1000);
+    mark = p.sent().length;
+    p.el('trigger').fire('pointerdown', ev());
+    p.advance(240);
+    const beforeThreshold = follows(since(mark));
+    p.advance(20);
+    p.el('trigger').fire('pointerup', ev());
+    expect('follow starts right at 250 ms, not at the next heartbeat',
+        !beforeThreshold.includes(true) && follows(since(mark)).slice(-1)[0] === true, follows(since(mark)));
 
     // Double-tap: tap, then a second press within 300 ms holds left.
     p.advance(1000);
@@ -285,6 +299,7 @@ function calibrate(p, features) {
     p.el('trigger').fire('pointerup', ev());
     expect('double-tap clicks', JSON.stringify(types(since(mark))) ===
         '["laser_on","laser_off","laser_on","btn:left:down","btn:left:up","laser_off"]', types(since(mark)));
+    expect('double-tap never moves the cursor', follows(since(mark)).every(f => f === false), follows(since(mark)));
 
     // The tap after a double-tap starts fresh (no triple-click).
     p.advance(100);
@@ -307,6 +322,8 @@ function calibrate(p, features) {
     expect('double-tap and hold drags', dragging[1] === 'btn:left:down' && !dragging.includes('btn:left:up') &&
         dragging.filter(t => t === 'laser_on').length >= 4 && types(since(mark)).slice(-2).join() === 'btn:left:up,laser_off',
         dragging);
+    const dragFollow = follows(p.sent().slice(mark));
+    expect('drag: clicks in place, then follows', dragFollow[0] === false && dragFollow.includes(true), dragFollow);
 
     // Too slow a second tap, or a long first press: no click.
     p.advance(1000);
@@ -338,6 +355,23 @@ function calibrate(p, features) {
         '["laser_on","btn:left:down","btn:left:up"]', types(since(mark)));
     p.el('trigger').fire('pointerup', ev());
     expect('releasing the last hold sends laser_off', types(since(mark)).slice(-1)[0] === 'laser_off');
+
+    // L tap clicks in place; L held drags.
+    p.advance(1000);
+    mark = p.sent().length;
+    p.el('btn_left').fire('pointerdown', ev({ pointerId: 2 }));
+    p.advance(80);
+    p.el('btn_left').fire('pointerup', ev({ pointerId: 2 }));
+    expect('L tap never moves the cursor', follows(since(mark)).every(f => f === false) &&
+        JSON.stringify(types(since(mark))) === '["laser_on","btn:left:down","btn:left:up","laser_off"]',
+        types(since(mark)));
+    p.advance(1000);
+    mark = p.sent().length;
+    p.el('btn_left').fire('pointerdown', ev({ pointerId: 2 }));
+    p.advance(400);
+    p.el('btn_left').fire('pointerup', ev({ pointerId: 2 }));
+    expect('L held: follows (drag)', follows(since(mark))[0] === false && follows(since(mark)).includes(true),
+        follows(since(mark)));
 
     // R press, cancel releases.
     p.advance(1000);
