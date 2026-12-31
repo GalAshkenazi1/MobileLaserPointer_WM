@@ -4,6 +4,11 @@ Use your phone as a laser pointer, or as a mouse, on your computer screen.
 There's no app to install: scan a QR code, point at five targets, and you're
 ready. The laser shows over slides, videos or any other app.
 
+Created by [Daniel Anderson](https://github.com/AndersonDaniel)
+([original project](https://github.com/AndersonDaniel/MobileLaserPointer)),
+and developed further in this fork by
+[Gal Ashkenazi](https://github.com/GalAshkenazi1). See [Credits](#credits).
+
 <p align="center">
   <img src="docs/images/remote-modes.png" width="820"
        alt="The phone remote in four states: laser, clicker with L and R keys and a scroll ring, calibration with a map of the five targets, and paused with a Resume button. Each has the red power button and the info button at the top right.">
@@ -382,3 +387,24 @@ These tests run with plain Node and Python, with no packages to install.
 
 The Windows code is tested against a fake Windows API, so check changes on
 a real Windows PC and a real phone too.
+
+---
+
+## Credits
+
+- **[Daniel Anderson](https://github.com/AndersonDaniel)** created Phone Laser
+  Pointer ([original repository](https://github.com/AndersonDaniel/MobileLaserPointer)):
+  the phone-to-screen pointing over WebRTC, the five-point calibration and the
+  first macOS overlay. He showed it to Gal and let Gal run with it.
+- **[Gal Ashkenazi](https://github.com/GalAshkenazi1)** develops this fork:
+  Windows support, clicker mode, put-down pause, the one-handed phone remote,
+  the Exit button, motion access help and the one-command launcher.
+- The orientation handling follows andersource's
+  [lasers-in-space](https://github.com/andersource/andersource.github.io/blob/master/assets/lasers-in-space/index.js)
+  toy, kept as close to it as possible.
+- Included in `vendor/`, each under its own license:
+  [three.js](https://threejs.org/), [PeerJS](https://peerjs.com/),
+  [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator),
+  [NoSleep.js](https://github.com/richtr/NoSleep.js) and the
+  [Atkinson Hyperlegible](https://www.brailleinstitute.org/freefont/) font
+  (SIL Open Font License, `vendor/fonts/OFL.txt`).
