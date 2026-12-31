@@ -61,6 +61,9 @@ Smoothing feel: if it's too laggy or too jittery, try `?mouse_smoothing=0` on th
 - [ ] Holding a button never opens the text-selection or copy menu.
 - [ ] Auto-pause off: the Pause button turns light and the hint reminds you to pause by hand.
 - [ ] Small phone (e.g. iPhone SE): nothing overlaps or is cut off.
+- [ ] iPhone: tap Connect, then **Don't Allow** motion access. The remote shows **Motion off** with **Allow**, and keeps showing it while the screen calibrates. **Allow** asks again; allowing brings back **Mark**.
+- [ ] Android: block **Motion sensors** for the site. Within about 3 s the remote shows **Motion off** with **Reload**. Allow them, tap **Reload**, and it calibrates.
+- [ ] The **ⓘ** button opens the help on your phone's tab; the other tab, **Done** and tapping outside work. In left-handed mode it sits on the left.
 - [ ] The red power button: one tap shows "Tap the red button again", which goes away after 3 s. Two taps: the phone shows **Off** and the screen shows the QR code again. **Turn on** reconnects.
 - [ ] Quit the launcher (Ctrl+C): within about 5 s the phone shows **Screen closed**.
 - [ ] **Use left hand**: the remote and buttons slide across instead of jumping.

@@ -32,6 +32,10 @@ const TAP_MAX_MS = 250;
 // taps and double-taps click where the cursor already is. Until then the
 // heartbeat says follow:false (buttons stay held, the cursor stays still).
 const HOLD_TO_MOVE_MS = TAP_MAX_MS;
+// After the orientation stream starts, readings must arrive within this
+// long, or the phone shows "Motion off" (e.g. Android with motion sensors
+// blocked for the site, which fires no events and asks nothing).
+const MOTION_CHECK_MS = 2500;
 // Scroll ring: degrees of thumb travel per scroll line (clockwise = down).
 const RING_DEG_PER_LINE = 15;
 // The screen sends host_alive every second. After this long without one
@@ -203,6 +207,13 @@ window.onload = function() {
     var clickerHolds = {};
     var clickerInterval = null;
     var clickerFollow = false;   // has a press outlasted a tap?
+    // Motion access. While blocked the remote shows "Motion off" whatever
+    // the host is doing, so the reason can't be overwritten and Mark is off.
+    var motionBlocked = false;
+    var motionReason = '';       // 'denied' (permission) or 'silent' (no readings)
+    var motionNote = '';         // overrides the motion hint (e.g. "still not allowed")
+    var motionSeen = false;      // a real reading has arrived
+    var motionCheckTimer = null;
     var followTimer = null;
     var triggerHold = null;      // which hold the centre button started
     var triggerDownAt = 0;
@@ -231,10 +242,29 @@ window.onload = function() {
 
     // --- Screen states ---------------------------------------------------
 
-    var STATES = ['connecting', 'connect', 'waiting', 'calibrating', 'ready', 'paused', 'off'];
+    var STATES = ['connecting', 'connect', 'waiting', 'calibrating', 'ready', 'paused', 'off', 'motion'];
+
+    // What the remote shows: uiState follows the host; "motion" covers it
+    // while motion access is missing.
+    function displayState() {
+        var connected = ['waiting', 'calibrating', 'ready', 'paused'].indexOf(uiState) >= 0;
+        return motionBlocked && connected ? 'motion' : uiState;
+    }
+
+    // iPhone can be asked again (from a tap); elsewhere the fix is in the
+    // browser's settings, followed by a reload.
+    function canAskMotion() {
+        return motionReason === 'denied' && typeof DeviceOrientationEvent !== 'undefined' &&
+            typeof DeviceOrientationEvent.requestPermission === 'function';
+    }
 
     function defaultHint() {
-        switch (uiState) {
+        switch (displayState()) {
+            case 'motion':
+                if (motionNote) return motionNote;
+                return motionReason === 'denied'
+                    ? 'Motion access is off, so the pointer can\u2019t follow the phone. Tap Allow, or \u24D8 for help.'
+                    : 'No motion data from this phone. Allow motion sensors for this site (tap \u24D8), then tap Reload.';
             case 'connect': return 'Tap Connect, then allow motion access if asked.';
             case 'waiting': return 'Waiting for the screen to start calibration…';
             case 'calibrating': return 'Point at the lit target on the screen, then press Mark.';
@@ -254,10 +284,12 @@ window.onload = function() {
     }
 
     function render() {
+        var shown = displayState();
         STATES.forEach(function(name) {
-            body.classList.toggle('state-' + name, name === uiState);
+            body.classList.toggle('state-' + name, name === shown);
         });
-        var clicker = uiState === 'ready' && outputMode === 'mouse';
+        body.classList.toggle('motion-blocked', shown === 'motion');
+        var clicker = shown === 'ready' && outputMode === 'mouse';
         body.classList.toggle('clicker-mode', clicker);
         body.classList.toggle('has-pause', !!hostFeatures.pause);
         body.classList.toggle('has-mouse', !!hostFeatures.mouse);
@@ -273,15 +305,18 @@ window.onload = function() {
             ready: [clicker ? 'Clicker' : 'Laser', 'Connected to the screen', 'Hold',
                 clicker ? 'double-tap to click' : 'to point'],
             paused: ['Paused', 'Still connected', 'Resume', 'when aimed'],
+            motion: canAskMotion()
+                ? ['Motion off', 'Connected to the screen', 'Allow', 'motion access']
+                : ['Motion off', 'Connected to the screen', 'Reload', 'after allowing'],
             off: offReason === 'power'
                 ? ['Off', 'Not connected', 'Turn on', 'tap to reconnect']
                 : [offReason === 'closed' ? 'Screen closed' : 'Disconnected', 'Not connected', 'Retry', 'tap to reconnect']
-        }[uiState];
+        }[shown];
         modeName.textContent = texts[0];
         substatus.textContent = texts[1];
         triggerTitle.textContent = texts[2];
         triggerSub.textContent = texts[3];
-        trigger.setAttribute('aria-label', uiState === 'ready'
+        trigger.setAttribute('aria-label', shown === 'ready'
             ? (clicker ? 'Hold to move the cursor, double-tap to click' : 'Hold to point')
             : texts[2] + ', ' + texts[3]);
 
@@ -358,6 +393,31 @@ window.onload = function() {
     colorDone.addEventListener('click', function() { setColorOpen(false); });
     colorScrim.addEventListener('click', function() { setColorOpen(false); });
 
+    // --- Help: how to allow motion access ------------------------------------
+
+    var infoButton = $('info');
+    var helpIos = $('help_ios');
+    var helpAndroid = $('help_android');
+
+    function setHelpTab(name) {
+        body.setAttribute('data-help', name);
+        helpIos.setAttribute('aria-pressed', String(name === 'ios'));
+        helpAndroid.setAttribute('aria-pressed', String(name === 'android'));
+    }
+
+    function setHelpOpen(open) {
+        body.classList.toggle('help-open', open);
+        infoButton.setAttribute('aria-expanded', String(open));
+    }
+
+    var userAgent = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+    setHelpTab(/android/i.test(userAgent) ? 'android' : 'ios');
+    infoButton.addEventListener('click', function() { setHelpOpen(true); });
+    $('help_done').addEventListener('click', function() { setHelpOpen(false); });
+    $('help_scrim').addEventListener('click', function() { setHelpOpen(false); });
+    helpIos.addEventListener('click', function() { setHelpTab('ios'); });
+    helpAndroid.addEventListener('click', function() { setHelpTab('android'); });
+
     // --- Orientation stream ----------------------------------------------
 
     function startOrientationStream() {
@@ -369,6 +429,7 @@ window.onload = function() {
         // fitted on top of the resulting clone rotation.
         var t1 = new Date();
         window.addEventListener('deviceorientation', function(event) {
+            if (!motionSeen && typeof event.beta === 'number') motionArrived();
             var t2 = new Date();
             send({
                 alpha: event.alpha,
@@ -377,6 +438,51 @@ window.onload = function() {
                 dt_ms: t2 - t1
             });
         }, true);
+        motionCheckTimer = setTimeout(function() {
+            motionCheckTimer = null;
+            if (!motionSeen) blockMotion('silent');
+        }, MOTION_CHECK_MS);
+    }
+
+    function motionArrived() {
+        motionSeen = true;
+        if (motionCheckTimer) {
+            clearTimeout(motionCheckTimer);
+            motionCheckTimer = null;
+        }
+        if (motionBlocked) {
+            motionBlocked = false;
+            motionNote = '';
+            render();
+        }
+    }
+
+    function blockMotion(reason) {
+        motionBlocked = true;
+        motionReason = reason;
+        stopPointing();
+        render();
+    }
+
+    // iPhone: ask for motion access. Must run from a tap.
+    function askMotion() {
+        DeviceOrientationEvent.requestPermission().then(function(response) {
+            if (response === 'granted') {
+                startOrientationStream();
+                startMotionStream();
+            } else {
+                if (motionBlocked) motionNote = 'Still not allowed. Tap \u24D8 to see how to turn motion access on.';
+                blockMotion('denied');
+            }
+        }).catch(function(err) {
+            console.error(err);
+            blockMotion('denied');
+        });
+    }
+
+    function retryMotion() {
+        if (canAskMotion()) askMotion();
+        else window.location.reload();
     }
 
     // --- Laser and clicker holds -----------------------------------------
@@ -393,7 +499,7 @@ window.onload = function() {
     }
 
     function startLaser() {
-        if (!calibrated || paused || laserActive) return;
+        if (!calibrated || paused || laserActive || motionBlocked) return;
         laserActive = true;
         trigger.classList.add('active');
         send({type: 'laser_on'});
@@ -412,7 +518,7 @@ window.onload = function() {
     }
 
     function clickerHoldStart(name, element) {
-        if (!calibrated || paused || outputMode !== 'mouse' || clickerHolds[name]) return false;
+        if (!calibrated || paused || motionBlocked || outputMode !== 'mouse' || clickerHolds[name]) return false;
         var wasHolding = clickerHolding();
         clickerHolds[name] = element;
         element.classList.add('active');
@@ -665,7 +771,7 @@ window.onload = function() {
     // The centre button does one job per state: Connect, Mark, Resume, or
     // (when ready) hold to point / move, double-tap to click.
     trigger.addEventListener('pointerdown', function(event) {
-        if (uiState !== 'ready') return;
+        if (displayState() !== 'ready') return;
         event.preventDefault();
         capture(trigger, event);
         if (outputMode !== 'mouse') {
@@ -698,7 +804,8 @@ window.onload = function() {
     });
 
     trigger.addEventListener('click', function() {
-        if (uiState === 'off') connectToHost();
+        if (displayState() === 'motion') retryMotion();
+        else if (uiState === 'off') connectToHost();
         else if (uiState === 'connect') startSession();
         else if (uiState === 'calibrating') send({type: 'calibration_mark'});
         else if (uiState === 'paused') resume();
@@ -907,17 +1014,7 @@ window.onload = function() {
 
         if ( typeof( DeviceOrientationEvent ) !== "undefined"
             && typeof( DeviceOrientationEvent.requestPermission ) === "function" ) {
-            DeviceOrientationEvent.requestPermission().then(response => {
-                if (response == 'granted') {
-                    startOrientationStream();
-                    startMotionStream();
-                } else {
-                    setStatus('Motion access was denied. Allow it in the browser settings, then reload.');
-                }
-            }).catch(function(err) {
-                setStatus('Could not get motion access. Reload and try again.');
-                console.error(err);
-            });
+            askMotion();
         } else {
             startOrientationStream();
             startMotionStream();

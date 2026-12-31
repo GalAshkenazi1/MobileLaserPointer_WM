@@ -129,6 +129,20 @@ pre-calibration aiming spot. The user likes the current jitter behaviour — do 
 - Font: Atkinson Hyperlegible, vendored in `vendor/fonts/` (OFL, see `OFL.txt`).
 - Short screens (`max-height: 700px`, iPhone SE) get tighter spacing; narrow ones
   (`max-width: 370px`) smaller pills so row 1 clears the power button.
+- **Motion access** (`motion` display state, `body.motion-blocked`): shown over
+  any connected state when iOS permission is denied/fails, or when no reading
+  with a numeric `beta` arrives within `MOTION_CHECK_MS` (2.5 s) of starting
+  the stream (Android with motion sensors blocked fires nothing and asks
+  nothing). `displayState()` returns `motion` while `uiState` keeps following
+  the host, so calibration messages can't overwrite the warning, and Mark,
+  hold and clicker are off. The centre button is **Allow**
+  (`requestPermission` again, iPhone only) or **Reload**. The first real
+  reading clears it and the remote returns to the host's state. Before this, the
+  denial text was overwritten by the calibration hint and calibration
+  looped (2026-12-31, githack origin on iPhone).
+- Info button (ⓘ, under the power button, follows the hand switch): opens the
+  help sheet with iPhone / Android steps (`body[data-help]`, chosen from the
+  user agent). It's always visible and turns dark while motion is off.
 - Power button: small red, top corner opposite the hand side of the pills; two taps
   (`POWER_CONFIRM_MS` 3 s) so a stray touch can't end a talk.
 - Remote sections all have fixed heights (hint = 4 lines, `.long` = smaller type

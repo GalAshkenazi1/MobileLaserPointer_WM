@@ -54,6 +54,8 @@ the keyboard, so these keys do nothing anywhere else.
 
 Scan the QR code with the phone's camera and open the link. The phone shows a
 remote: tap **Connect** in its centre. On iPhone, allow motion access when asked.
+If the remote says **Motion off**, tap the **ⓘ** button at the top for how to
+allow it on iPhone or Android.
 
 ### 4. Calibrate
 
@@ -177,6 +179,7 @@ here too.
 | Ctrl+C doesn't quit (Windows) | Click inside the terminal window first, so it has the keyboard. If text is selected there, Ctrl+C copies it instead: press Esc, then Ctrl+C. |
 | The phone says **Screen closed** | The launcher stopped or the computer went to sleep. Start it again and scan the new QR code. |
 | The laser is off after you put the phone down | Tap **Pause**, point at the centre and tap **Resume**. If it's still off, tap **Recalibrate**. |
+| The remote says **Motion off**, or calibration keeps starting over | The browser isn't sharing the phone's motion sensors. Tap **ⓘ** on the phone for the steps (iPhone and Android). On iPhone, tap **Allow** in the centre of the remote; on Android, allow **Motion sensors** for the site, then tap **Reload**. |
 | The phone won't connect | Both devices need internet. Each launch shows a new QR code, so scan the current one. |
 | You want to check the overlay without a phone | Run `python3 laser_overlay.py --test-pattern` (it has no Exit button: quit with Control+C on a Mac, Ctrl+C on Windows, in the terminal). Then check that you can see through it, that it fills the screen, and that clicks pass through. |
 

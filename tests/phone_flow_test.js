@@ -5,7 +5,12 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-function runPhone(storage) {
+// opts.motion: 'live' (default: the sensor sends readings) or 'silent' (no
+// events, like Android with motion sensors blocked). opts.ios: 'granted' |
+// 'denied' gives DeviceOrientationEvent.requestPermission (iPhone).
+// opts.ua: navigator.userAgent.
+function runPhone(storage, opts) {
+    opts = opts || {};
     const elements = {};
     const windowListeners = {};
     let timers = [];
@@ -49,7 +54,12 @@ function runPhone(storage) {
         destroy() { this.destroyed = true; }
         connect() {
             conn = { h: {}, open: true, sent: [], on(e, fn) { this.h[e] = fn; },
-                send(m) { if (this.open) this.sent.push(JSON.parse(m)); },
+                orient: [],
+                send(m) {
+                    if (!this.open) return;
+                    const msg = JSON.parse(m);
+                    ('alpha' in msg && !msg.type ? this.orient : this.sent).push(msg);
+                },
                 close() { this.open = false; this.closed = true; } };
             return conn;
         }
@@ -59,6 +69,7 @@ function runPhone(storage) {
         console, Math, JSON, document, Promise, Number, String, Object,
         NoSleep: class { enable() { return Promise.resolve(); } disable() {} },
         DeviceMotionEvent: class {}, // Android-style: no permission prompt
+        navigator: { userAgent: opts.ua || 'Mozilla/5.0 (Linux; Android 14) Chrome/131 Mobile' },
         Peer: FakePeer,
         Date: class { constructor() { this.v = nowMs; } valueOf() { return this.v; } },
         performance: { now: () => nowMs },
@@ -69,7 +80,16 @@ function runPhone(storage) {
         localStorage: storage || { store: {}, getItem(k) { return this.store[k] || null; }, setItem(k, v) { this.store[k] = v; } }
     };
     sandbox.window = sandbox;
-    sandbox.window.location = { hash: '#hid=HOST' };
+    sandbox.window.location = { hash: '#hid=HOST', reload() { this.reloaded = (this.reloaded || 0) + 1; } };
+    const permission = { answer: opts.ios, asked: 0 };
+    if (opts.ios) {
+        sandbox.DeviceOrientationEvent = class {};
+        sandbox.DeviceOrientationEvent.requestPermission = () => { permission.asked++; return Promise.resolve(permission.answer); };
+    }
+    // Fake sensor: a reading every 50 ms to whoever listens, while live.
+    const sensor = { live: opts.motion !== 'silent' };
+    timers.push({ fn: () => { if (sensor.live) (windowListeners.deviceorientation || []).forEach(fn => fn({ alpha: 10, beta: 20, gamma: 0 })); },
+        ms: 50, next: 50, live: true });
     sandbox.window.addEventListener = (evt, fn) => { (windowListeners[evt] = windowListeners[evt] || []).push(fn); };
     vm.createContext(sandbox);
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'phone.js'), 'utf8'), sandbox);
@@ -96,6 +116,9 @@ function runPhone(storage) {
         },
         windowListeners,
         rootProps,
+        sensor,
+        permission,
+        location: sandbox.window.location,
         storage: sandbox.localStorage,
         flush: () => new Promise(r => setImmediate(r)),
         fireWindow: evt => (windowListeners[evt] || []).forEach(fn => fn({}))
@@ -510,6 +533,83 @@ function calibrate(p, features) {
         expect('long message uses small type', p.el('status').classList.contains('long'));
         p.el('pause').fire('click');
         expect('short message uses normal type', !p.el('status').classList.contains('long'));
+    }
+
+    // --- Motion access: the warning stays and Mark is off until data flows.
+    {
+        // Android with motion sensors blocked: no readings at all.
+        const p = runPhone(null, { motion: 'silent' });
+        p.host({ type: 'calibration_point', index: 0 });
+        p.advance(1000);
+        expect('silent sensor: not flagged before the check time', !p.has('state-motion') && p.has('state-calibrating'));
+        p.advance(2000);
+        expect('silent sensor: motion-off state', p.has('state-motion') && p.has('motion-blocked') &&
+            p.el('mode_name').textContent === 'Motion off' && p.el('trigger_title').textContent === 'Reload',
+            p.state());
+        expect('silent sensor: hint explains', /no motion data/i.test(p.el('status').textContent), p.el('status').textContent);
+        p.host({ type: 'calibration_point', index: 1 });
+        expect('warning survives the next calibration step', p.has('state-motion') &&
+            /no motion data/i.test(p.el('status').textContent), p.el('status').textContent);
+        const mark = p.sent().length;
+        p.el('trigger').fire('click');
+        expect('no Mark while motion is off; Reload reloads the page',
+            !p.sent().slice(mark).some(m => m.type === 'calibration_mark') && p.location.reloaded === 1);
+        p.sensor.live = true;
+        p.advance(100);
+        expect('readings arrive: back to calibrating at the host\'s point', p.has('state-calibrating') &&
+            !p.has('motion-blocked') && p.el('trigger_sub').textContent === 'point 2 of 5' &&
+            /lit target/.test(p.el('status').textContent), p.el('status').textContent);
+        p.el('trigger').fire('click');
+        expect('Mark works again', p.sent().slice(-1)[0].type === 'calibration_mark');
+    }
+    {
+        // iPhone, motion access denied.
+        const p = runPhone(null, { ios: 'denied', ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' });
+        await p.flush();
+        p.host({ type: 'calibration_point', index: 0 });
+        expect('denied: motion-off state with Allow', p.has('state-motion') &&
+            p.el('trigger_title').textContent === 'Allow' && p.permission.asked === 1, p.state());
+        expect('denied: hint says so', /motion access is off/i.test(p.el('status').textContent), p.el('status').textContent);
+        p.advance(5000);
+        expect('denied: no readings are sent', p.conn().orient.length === 0);
+        p.el('trigger').fire('click');
+        await p.flush();
+        expect('Allow asks again; still denied keeps the warning', p.permission.asked === 2 &&
+            p.has('state-motion') && /still/i.test(p.el('status').textContent), p.el('status').textContent);
+        p.permission.answer = 'granted';
+        p.el('trigger').fire('click');
+        await p.flush();
+        p.advance(100);
+        expect('granted: readings flow, back to calibrating', p.permission.asked === 3 &&
+            p.conn().orient.length > 0 && p.has('state-calibrating') && !p.has('motion-blocked'), p.state());
+    }
+    {
+        // A live sensor never shows the warning.
+        const p = runPhone();
+        calibrate(p, { pause: true, mouse: true });
+        p.advance(5000);
+        expect('live sensor: never motion-off', !p.has('state-motion') && p.has('state-ready'));
+    }
+    {
+        // Info sheet: opens on the phone's own platform; tabs switch.
+        const android = runPhone();
+        android.el('info').fire('click');
+        expect('info opens the help sheet', android.has('help-open') &&
+            android.el('info').getAttribute('aria-expanded') === 'true');
+        expect('Android phone: Android steps first', android.el('help_android').getAttribute('aria-pressed') === 'true' &&
+            android.body.getAttribute('data-help') === 'android');
+        android.el('help_ios').fire('click');
+        expect('iPhone tab switches', android.el('help_ios').getAttribute('aria-pressed') === 'true' &&
+            android.el('help_android').getAttribute('aria-pressed') === 'false' &&
+            android.body.getAttribute('data-help') === 'ios');
+        android.el('help_done').fire('click');
+        expect('Done closes it', !android.has('help-open') && android.el('info').getAttribute('aria-expanded') === 'false');
+        android.el('info').fire('click');
+        android.el('help_scrim').fire('click');
+        expect('tapping outside closes it', !android.has('help-open'));
+        const iphone = runPhone(null, { ios: 'granted', ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' });
+        iphone.el('info').fire('click');
+        expect('iPhone: iPhone steps first', iphone.body.getAttribute('data-help') === 'ios');
     }
 
     process.exit(failures ? 1 : 0);

@@ -127,12 +127,12 @@ came from.
 - **Motion permission is per website on iPhone.** A githack test link is a
   new site, so iOS asks again. Without permission, no motion data reaches the
   host, every fit fails, and calibration loops (2026-12-31: this was the
-  cause, though the user first thought they had allowed it). The host now
-  says "No motion data is coming from the phone". The phone's own "Motion
-  access was denied" text is still overwritten by the calibration hint
-  (`setUiState` → `render` → `defaultHint`). That's a known gap, not yet
-  fixed. githack also shows an "External Content Notice" first: tap **Open
-  the page**.
+  cause, though the user first thought they had allowed it). The host
+  says "No motion data is coming from the phone". The phone shows a
+  **Motion off** state that calibration can't overwrite, plus an ⓘ help
+  sheet (iPhone / Android steps). The iPhone help steps (quit Safari to be
+  asked again) are not verified on every iOS version. githack also shows an
+  "External Content Notice" first: tap **Open the page**.
 - **Debugging the launcher in-process:** it re-runs itself inside `.venv` as a
   child. Set `LASER_OVERLAY_BOOTSTRAPPED=1` and run `.venv/bin/python` to stay
   in one process (needed for monkey-patching or thread dumps).
