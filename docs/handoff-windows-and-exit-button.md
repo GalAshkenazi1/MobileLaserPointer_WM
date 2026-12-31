@@ -59,8 +59,11 @@ with no Linux-specific work. Design and plan:
   uses the window rect cached on the main thread.
 - **Tested on Windows (`dwm`):** only the button takes clicks, the card around
   it stays click-through, and a click ends the launcher with code 0.
-- **macOS untested.** The first click on the inactive overlay may only
-  activate it, so Exit might need two clicks. Check this on a Mac.
+- **macOS (tested later from the Mac session):** one click works. At first
+  the click hung the launcher on a spinning cursor: `exit_overlay` destroyed
+  the window inside the js_api call, and pywebview's return-value
+  `evaluate_js` then waited forever. Fixed in `368d637`: the window now
+  closes 0.2 s after the call returns.
 - **Linux:** no native overlay setup exists, so the window takes clicks
   anyway, and the button just works.
 

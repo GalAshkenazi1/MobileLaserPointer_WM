@@ -251,8 +251,8 @@ hidden and Mark taps did nothing. Causes/handling:
   clicks anyway. Tested on Windows (`dwm`): only the button takes clicks, the
   card around it stays click-through, and a click ends the launcher with
   code 0. macOS: with the deferred destroy, a click ends the launcher in
-  about 0.4 s (code 0). Still to confirm there: whether the first click on
-  the inactive window only activates it, so Exit needs two clicks.
+  about 0.4 s (code 0), and the first click works (it doesn't just activate
+  the window): tested by the user.
 - Native code lives in `overlay_native.py`; `before_show` runs synchronously on
   the GUI thread (safe for AppKit / WinForms), other pywebview events on worker
   threads (Windows: only plain Win32 calls on the saved hwnd there).
