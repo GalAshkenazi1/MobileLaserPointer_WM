@@ -107,6 +107,6 @@ All five steps are implemented and committed, one commit per step. Departures fr
 - **Ordering:** JS sends one `mouse_frame(u, v, events)` at a time, not separate move/button/scroll calls, because pywebview may run calls on separate threads.
 - **Windows transparency:** pywebview doesn't make the form see-through on its own. The launcher adds DWM per-pixel alpha (`--win-transparency dwm`), with `colorkey` and `none` as fallbacks, plus a `--test-pattern` page.
 - **Resume:** has an id, so a late resend can't re-anchor. The 2-point resume was not built; add it only if 1-point proves insufficient.
-- **Not done:** `desktop-config.json` is still tracked in git (item 12). Ask the project owner.
+- **Done later (2026-12-31):** `desktop-config.json` is untracked and gitignored (item 12); the launcher defaults to the shared GitHub Pages phone page and sets up `.venv` on first run.
 
 See `docs/test-checklist.md` for the manual tests that are still needed.

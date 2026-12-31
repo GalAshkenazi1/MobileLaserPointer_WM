@@ -5,6 +5,7 @@ Run: python3 -m unittest discover -s tests -p 'test_*.py'
 """
 
 import os
+from pathlib import Path
 import sys
 import types
 import unittest
@@ -177,9 +178,118 @@ class LauncherArgs(unittest.TestCase):
             args = self.parse(["--test-pattern"])
         self.assertTrue(args.test_pattern)
 
+    def test_phone_url_defaults_to_shared_page(self):
+        import laser_overlay
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("PHONE_URL", None)
+            args = self.parse([])
+        self.assertEqual(args.phone_url, laser_overlay.DEFAULT_PHONE_URL)
+        self.assertTrue(args.phone_url.startswith("https://"))
+
+    def test_config_phone_url_overrides_default(self):
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("PHONE_URL", None)
+            args = self.parse([], {"phone_url": "https://mine.example/phone.html"})
+        self.assertEqual(args.phone_url, "https://mine.example/phone.html")
+
     def test_http_phone_url_rejected(self):
         with mock.patch("sys.stderr"), self.assertRaises(SystemExit):
             self.parse(["--phone-url", "http://example.com/phone.html"])
+
+
+class FirstRunSetup(unittest.TestCase):
+    """ensure_environment(): create .venv, install, relaunch, without network."""
+
+    def setUp(self):
+        import tempfile
+        import laser_overlay
+        self.lo = laser_overlay
+        self.tmp = Path(tempfile.mkdtemp())
+        self.venv = self.tmp / ".venv"
+        req = self.tmp / "requirements-desktop.txt"
+        req.write_text("pywebview>=5.0\n")
+        self.patches = [
+            mock.patch.object(laser_overlay, "VENV_DIR", self.venv),
+            mock.patch.object(laser_overlay, "REQUIREMENTS_PATH", req),
+            mock.patch.object(laser_overlay, "REQUIREMENTS_STAMP", self.venv / ".stamp"),
+            mock.patch.dict(os.environ, {}, clear=False),
+        ]
+        for p in self.patches:
+            p.start()
+        os.environ.pop(laser_overlay.BOOTSTRAP_ENV, None)
+        self.runs, self.calls = [], []
+
+    def tearDown(self):
+        import shutil
+        for p in reversed(self.patches):
+            p.stop()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def fake_run(self, cmd):
+        self.runs.append(cmd)
+        if cmd[1:3] == ["-m", "venv"]:  # pretend to create the venv
+            python = self.lo.venv_python()
+            python.parent.mkdir(parents=True, exist_ok=True)
+            python.write_text("")
+
+    def fake_call(self, cmd, env):
+        self.calls.append((cmd, env))
+        return 0
+
+    def ensure(self, webview_available=False):
+        with mock.patch.object(self.lo, "have_webview", return_value=webview_available), \
+                mock.patch("builtins.print"):
+            try:
+                self.lo.ensure_environment(run=self.fake_run, call=self.fake_call)
+            except SystemExit as exit_:
+                return exit_.code
+        return None
+
+    def test_first_run_creates_venv_installs_and_relaunches(self):
+        with mock.patch.object(sys, "argv", ["laser_overlay.py", "--display", "1"]):
+            code = self.ensure()
+        self.assertEqual(code, 0)
+        self.assertEqual(self.runs[0][1:], ["-m", "venv", str(self.venv)])
+        self.assertIn("pip", self.runs[1])
+        cmd, env = self.calls[0]
+        self.assertEqual(cmd[0], str(self.lo.venv_python()))
+        self.assertEqual(cmd[2:], ["--display", "1"])
+        self.assertEqual(env[self.lo.BOOTSTRAP_ENV], "1")
+
+    def test_second_run_skips_install(self):
+        self.ensure()
+        self.runs.clear()
+        self.ensure()
+        self.assertEqual(self.runs, [])
+        self.assertEqual(len(self.calls), 2)
+
+    def test_changed_requirements_reinstall(self):
+        self.ensure()
+        self.lo.REQUIREMENTS_PATH.write_text("pywebview>=6.0\n")
+        self.runs.clear()
+        self.ensure()
+        self.assertEqual(len(self.runs), 1)
+        self.assertIn("pip", self.runs[0])
+
+    def test_own_environment_with_webview_is_left_alone(self):
+        self.assertIsNone(self.ensure(webview_available=True))
+        self.assertEqual(self.runs + self.calls, [])
+
+    def test_relaunched_child_does_not_loop(self):
+        os.environ[self.lo.BOOTSTRAP_ENV] = "1"
+        self.assertIsNone(self.ensure())
+        self.assertEqual(self.runs + self.calls, [])
+
+    def test_failed_install_exits_with_message(self):
+        import subprocess
+
+        def failing(cmd):
+            raise subprocess.CalledProcessError(1, cmd)
+        with mock.patch.object(self.lo, "have_webview", return_value=False), \
+                mock.patch("builtins.print"), self.assertRaises(SystemExit) as ctx:
+            self.lo.ensure_environment(run=failing, call=self.fake_call)
+        self.assertEqual(ctx.exception.code, 1)
+        self.assertEqual(self.calls, [])
 
 
 if __name__ == "__main__":

@@ -1,1 +1,4 @@
 __pycache__
+.venv/
+# Local launcher settings (copy desktop-config.example.json)
+desktop-config.json

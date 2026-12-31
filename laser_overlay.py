@@ -8,14 +8,21 @@ The WebView runs the existing host logic unchanged. Python only:
     window flags).
 
 The phone client must be reachable at an HTTPS URL, because the Device
-Orientation API requires a secure context.
+Orientation API requires a secure context. By default the shared copy on
+GitHub Pages is used, so no hosting is needed.
+
+First run: if pywebview is not importable, the launcher creates .venv next to
+this file, installs requirements-desktop.txt into it and relaunches itself
+there. Later runs reuse it (and reinstall only if the requirements change).
 """
 
 import argparse
 import http.server
 import json
 import os
+import hashlib
 import socketserver
+import subprocess
 import sys
 import threading
 from pathlib import Path
@@ -26,6 +33,74 @@ import overlay_native
 
 APP_DIR = Path(__file__).resolve().parent
 CONFIG_PATH = APP_DIR / "desktop-config.json"
+VENV_DIR = APP_DIR / ".venv"
+REQUIREMENTS_PATH = APP_DIR / "requirements-desktop.txt"
+REQUIREMENTS_STAMP = VENV_DIR / ".laser-overlay-requirements"
+BOOTSTRAP_ENV = "LASER_OVERLAY_BOOTSTRAPPED"
+
+# The phone page is static and identical for everyone, so one shared HTTPS
+# copy serves every launcher. Override with --phone-url, PHONE_URL or
+# phone_url in desktop-config.json to use your own deployment.
+DEFAULT_PHONE_URL = "https://galashkenazi1.github.io/MobileLaserPointer_WM/phone.html"
+
+
+def venv_python(venv_dir=None):
+    venv_dir = venv_dir or VENV_DIR
+    if os.name == "nt":
+        return venv_dir / "Scripts" / "python.exe"
+    return venv_dir / "bin" / "python"
+
+
+def have_webview():
+    try:
+        import webview  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def requirements_digest():
+    return hashlib.sha256(REQUIREMENTS_PATH.read_bytes()).hexdigest()
+
+
+def ensure_environment(run=subprocess.check_call, call=subprocess.call):
+    """Make sure pywebview is available, setting up .venv on the first run.
+
+    Returns normally when this process can go on; otherwise relaunches the
+    launcher inside .venv and exits with the child's exit code.
+    """
+    if os.environ.get(BOOTSTRAP_ENV):
+        return  # We are the relaunched child: use whatever is installed.
+    in_project_venv = Path(sys.prefix).resolve() == VENV_DIR.resolve()
+    if not in_project_venv and have_webview():
+        return  # The user manages their own environment.
+
+    python = venv_python()
+    try:
+        if not python.exists():
+            print("First run: setting up the launcher in .venv "
+                  "(this takes a minute)...", flush=True)
+            run([sys.executable, "-m", "venv", str(VENV_DIR)])
+        digest = requirements_digest()
+        stamp = REQUIREMENTS_STAMP.read_text().strip() if REQUIREMENTS_STAMP.exists() else ""
+        if stamp != digest:
+            print("Installing requirements...", flush=True)
+            run([str(python), "-m", "pip", "install", "--disable-pip-version-check",
+                 "-q", "-r", str(REQUIREMENTS_PATH)])
+            REQUIREMENTS_STAMP.write_text(digest + "\n")
+    except (OSError, subprocess.CalledProcessError) as err:
+        print("Setup failed: {}".format(err), file=sys.stderr)
+        print("Check your internet connection and run the launcher again, or "
+              "install manually: python3 -m pip install -r requirements-desktop.txt",
+              file=sys.stderr)
+        sys.exit(1)
+
+    env = dict(os.environ, **{BOOTSTRAP_ENV: "1"})
+    try:
+        code = call([str(python), str(APP_DIR / "laser_overlay.py")] + sys.argv[1:], env=env)
+    except KeyboardInterrupt:
+        code = 130
+    sys.exit(code)
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -54,8 +129,9 @@ def parse_args(config):
     )
     parser.add_argument(
         "--phone-url",
-        default=os.environ.get("PHONE_URL") or config.get("phone_url"),
-        help="HTTPS URL of the hosted phone.html client",
+        default=os.environ.get("PHONE_URL") or config.get("phone_url") or DEFAULT_PHONE_URL,
+        help="HTTPS URL of the hosted phone.html client (default: the shared "
+             "GitHub Pages copy)",
     )
     parser.add_argument(
         "--display",
@@ -93,12 +169,6 @@ def parse_args(config):
     if args.test_pattern:
         return args
 
-    if not args.phone_url:
-        parser.error(
-            "Phone URL is required. Pass --phone-url, set PHONE_URL, "
-            "or add phone_url to desktop-config.json."
-        )
-
     if urlparse(args.phone_url).scheme != "https":
         parser.error("Phone URL must use HTTPS (required by Device Orientation API).")
 
@@ -106,6 +176,7 @@ def parse_args(config):
 
 
 def main():
+    ensure_environment()
     config = load_config()
     args = parse_args(config)
     overlay_native.prepare_process()
@@ -113,7 +184,8 @@ def main():
     try:
         import webview
     except ImportError:
-        print("Install pywebview first: python3 -m pip install pywebview", file=sys.stderr)
+        print("pywebview is missing. Install it with: "
+              "python3 -m pip install -r requirements-desktop.txt", file=sys.stderr)
         sys.exit(1)
 
     handler = lambda *a, **kw: QuietHandler(*a, directory=str(APP_DIR), **kw)

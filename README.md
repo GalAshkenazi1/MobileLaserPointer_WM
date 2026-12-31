@@ -11,37 +11,26 @@ ready. The laser shows over slides, videos or any other app.
 
 ## How to use
 
-### What you need
+You need **Python 3** on a Mac or Windows computer, and a phone with motion
+sensors. Both devices need internet.
 
-- A Mac or Windows computer with **Python 3**. If you only want the laser
-  inside a browser tab, a browser is enough: see [Browser only](#browser-only-no-install).
-- A phone with motion sensors (iPhone or Android).
-- Internet on both devices.
-- The phone page hosted over **HTTPS**. This is a one-time setup: see
-  [Host the phone page](#host-the-phone-page-one-time).
-
-### 1. Install (once)
+### 1. Get the project
 
 ```sh
-git clone https://github.com/<you>/<repo>.git
-cd <repo>
-python3 -m pip install -r requirements-desktop.txt
+git clone https://github.com/GalAshkenazi1/MobileLaserPointer_WM.git
+cd MobileLaserPointer_WM
 ```
 
-> [!NOTE]
-> On **Windows**, type `py` instead of `python3`, both here and below.
-
-### 2. Start the overlay
+### 2. Run it
 
 ```sh
-python3 laser_overlay.py --phone-url https://<you>.github.io/<repo>/phone.html
+python3 laser_overlay.py
 ```
 
-A QR code appears on your screen.
+On **Windows**, type `py laser_overlay.py` instead.
 
-> [!TIP]
-> To skip the flag, copy `desktop-config.example.json` to
-> `desktop-config.json` and set `phone_url` there.
+The first run sets itself up, which takes about a minute. Later runs start
+right away. A QR code then appears on your screen.
 
 ### 3. Connect the phone
 
@@ -58,28 +47,11 @@ phone at the lit target and tap **Mark point**. After the fifth point, you're do
 Press and hold **Hold for laser** to show the laser, and let go to hide it.
 That's it.
 
----
-
-### Host the phone page (one time)
-
-Phones only allow motion sensors on HTTPS pages, so `phone.html` has to be
-online. The easiest way is GitHub Pages on your copy of this repo:
-
-1. On GitHub, open **Settings → Pages**.
-2. Under **Build and deployment**, choose **Deploy from a branch**, then
-   **main** and **/ (root)**, and click **Save**.
-3. After a minute or two, your phone page is at
-   `https://<you>.github.io/<repo>/phone.html`.
-
-Any static HTTPS host works too, such as Firebase Hosting or Netlify. After you
-change `phone.html`, `phone.js` or `phone.css`, deploy them again. GitHub Pages
-redeploys by itself on every push.
-
-### Browser only (no install)
-
-Open `https://<you>.github.io/<repo>/index.html` on the computer, then scan,
-connect and calibrate as above. The laser shows only inside that browser tab.
-You need the overlay to point over other apps or to use clicker mode.
+> [!TIP]
+> **No install at all?** Open
+> [the browser version](https://galashkenazi1.github.io/MobileLaserPointer_WM/index.html)
+> on the computer instead. The laser then shows only inside that browser tab,
+> and clicker mode isn't available.
 
 ---
 
@@ -146,7 +118,7 @@ Pause and Resume work here too.
 
 | Problem | Fix |
 |---|---|
-| The phone has no **Pause** or **Switch to clicker** button | The phone is loading an old copy of the page. Deploy the phone files again, close the browser tab on the phone, and scan again. |
+| The phone has no **Pause** or **Switch to clicker** button | The phone is showing an old copy of the page. Close the browser tab on the phone and scan again. |
 | **Switch to clicker** is missing | Clicker mode works only with the overlay, not in a browser tab. Also check that you didn't pass `--no-clicker`. |
 | The clicker does nothing (macOS) | Grant Accessibility permission (see above), then restart the launcher. |
 | The overlay has a black or grey background (Windows) | Start with `--win-transparency colorkey`. If it's still wrong, try `--win-transparency none`. |
@@ -186,7 +158,7 @@ No build step is needed: third-party libraries are included in `vendor/`.
 
 | Option | Config key | What it does |
 |---|---|---|
-| `--phone-url URL` | `phone_url` | HTTPS address of `phone.html`. Required. You can also set the `PHONE_URL` environment variable. |
+| `--phone-url URL` | `phone_url` | HTTPS address of `phone.html`. Defaults to the shared copy on GitHub Pages. You can also set the `PHONE_URL` environment variable. |
 | `--display N` | `display` | Which monitor to cover. `0` (the default) is the main display. |
 | `--screensaver-level` | `screensaver_level` | macOS only: raises the window even higher, for fullscreen apps that hide it. |
 | `--win-transparency dwm\|colorkey\|none` | `win_transparency` | Windows only: how the window is made see-through. `dwm` (the default) gives a soft glow. With `colorkey`, the glow gets a dark edge. |
@@ -194,16 +166,42 @@ No build step is needed: third-party libraries are included in `vendor/`.
 | `--test-pattern` | — | Shows a test page instead of the laser, with no phone needed. |
 
 Settings come from the flag first, then the `PHONE_URL` environment variable
-(phone URL only), then `desktop-config.json`:
+(phone URL only), then `desktop-config.json`. To create that file, copy
+`desktop-config.example.json`. Git ignores it, so your settings stay local.
 
 ```json
 {
-  "phone_url": "https://<you>.github.io/<repo>/phone.html",
+  "phone_url": "https://<your-site>/phone.html",
   "display": 0,
   "screensaver_level": false,
   "win_transparency": "dwm"
 }
 ```
+
+### First-run setup
+
+If pywebview isn't installed, `laser_overlay.py` creates a `.venv` folder next
+to itself, installs `requirements-desktop.txt` into it, and restarts itself
+from there. It reinstalls only when the requirements change. If the Python you
+run it with already has pywebview, that Python is used as-is. To start the
+setup again from scratch, delete `.venv`.
+
+### Using your own phone page
+
+The phone page is static and the same for everyone, so by default every
+launcher uses the shared copy on this repo's GitHub Pages. That copy updates on
+every push to `main`. To host your own (for example on a fork with your own
+changes):
+
+1. On GitHub, open **Settings → Pages** of your fork.
+2. Choose **Deploy from a branch**, then **main** and **/ (root)**, and click
+   **Save**.
+3. Pass `--phone-url https://<you>.github.io/<repo>/phone.html`, or set
+   `phone_url` in `desktop-config.json`.
+
+Any static HTTPS host works, such as Firebase Hosting or Netlify. Phones only
+allow motion sensors on HTTPS pages. Older local copies keep working with the
+newer shared page, because new messages are additive.
 
 ### Project files
 

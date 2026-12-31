@@ -35,8 +35,13 @@ third-party code is vendored in `vendor/` (three.js, PeerJS, qrcode.js, NoSleep.
 - Phone connects to host over **PeerJS public signaling** with `new Peer()`.
   Host QR encodes `<PHONE_URL>#hid=<peerId>`.
 - Phone URL is configurable: `?phone=…` on host, `window.PHONE_URL`, `--phone-url`,
-  `PHONE_URL` env var, or `phone_url` in `desktop-config.json`. Defaults to relative
-  `phone.html`. Must be **HTTPS** (iOS `DeviceOrientationEvent.requestPermission()`).
+  `PHONE_URL` env var, or `phone_url` in `desktop-config.json` (untracked; copy the
+  example). The browser host defaults to relative `phone.html`; the launcher
+  defaults to `DEFAULT_PHONE_URL`, the shared GitHub Pages copy
+  (`https://galashkenazi1.github.io/MobileLaserPointer_WM/phone.html`), which
+  redeploys on every push to `main`. Must be **HTTPS** (iOS
+  `DeviceOrientationEvent.requestPermission()`). The shared page always tracks
+  `main`, so older local clones rely on the additive protocol rules below.
 - **All logic lives in the WebView host.** Python only serves files and manages the
   window. Three.js is used purely for quaternion/vector math — **no WebGL rendering**.
 - Messages (JSON strings):
@@ -171,6 +176,13 @@ hidden and Mark taps did nothing. Causes/handling:
 
 ## Desktop overlay (`laser_overlay.py`)
 
+- First-run setup (`ensure_environment`): if pywebview is not importable and
+  this is not the project venv, create `.venv`, `pip install -r
+  requirements-desktop.txt`, then relaunch inside it (`subprocess.call`, works
+  on Windows too) with `LASER_OVERLAY_BOOTSTRAPPED=1` to prevent loops. A
+  sha256 stamp of the requirements in `.venv/.laser-overlay-requirements`
+  triggers a reinstall when they change. A Python that already has pywebview
+  is used as-is.
 - Serves the app directory on `127.0.0.1` with a stdlib threading HTTP server.
   Uses a local `ThreadingHTTPServer` mixin class — `socketserver` has no such class
   on older Python.
@@ -207,15 +219,16 @@ hidden and Mark taps did nothing. Causes/handling:
 Run:
 
 ```sh
-python3 -m pip install -r requirements-desktop.txt
-python3 laser_overlay.py --phone-url https://your-project.firebaseapp.com/laser3/phone.html
+python3 laser_overlay.py          # Windows: py laser_overlay.py
 ```
 
 ## Operational notes
 
-- After changing phone files, **redeploy** `phone.html`, `phone.js`, `phone.css` to
-  Firebase; the host can be cached, so **restart the overlay launcher** after
-  `host.js`/`host.css` changes.
+- Phone files (`phone.html`, `phone.js`, `phone.css`) go live when pushed to
+  `main` (GitHub Pages, about a minute); phones may cache the old page, so close
+  the tab and rescan. Self-hosted deployments must be redeployed. The host can
+  be cached, so **restart the overlay launcher** after `host.js`/`host.css`
+  changes.
 - Verification: `sh tests/run_all.sh` runs everything below (Node + stdlib
   Python only):
   - `tests/host_harness.js`: loads `host.js` with stubbed DOM/PeerJS/pywebview
@@ -230,5 +243,5 @@ python3 laser_overlay.py --phone-url https://your-project.firebaseapp.com/laser3
     window flags (Win32 via a recording fake), mouse API ordering/watchdog.
   - Also used: DOM-id cross-checks between JS and HTML; a real pywebview bridge
     run on macOS (nested event lists arrive intact; calls return thenables).
-- No credentials are stored here; the phone client's Firebase URL is supplied at
-  runtime.
+- No credentials are stored here. `desktop-config.json` is gitignored (it used
+  to be tracked with a private Firebase URL).
