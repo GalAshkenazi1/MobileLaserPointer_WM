@@ -103,12 +103,13 @@ came from.
 - **Keep the credits.** Daniel Anderson created the project
   (https://github.com/AndersonDaniel/MobileLaserPointer), showed it to the
   user (Gal Ashkenazi) and let Gal run with it; this repo is Gal's fork.
-  The README has a credit line under the intro and a Credits section. Each
-  source file starts with a credit header: Daniel's original files say
-  "Created by Daniel Anderson …, extended by Gal Ashkenazi …", and files
-  written in the fork say "Written for the fork by Gal Ashkenazi …". HTML pages
-  have `<meta name="author">`. Give new source files the fork header. The
-  original repo has no license, so don't add one without both of them.
+  The README has one credit line under the intro, with links. The user removed
+  a longer Credits section as too big, so don't add one back. Each source file
+  starts with one line: "Phone Laser Pointer: created by Daniel Anderson
+  (https://github.com/AndersonDaniel), extended by Gal Ashkenazi
+  (https://github.com/GalAshkenazi1)." HTML pages also have
+  `<meta name="author">`. Give new source files the same line. The original
+  repo has no license, so don't add one without both of them.
 - **Never commit `desktop-config.json`**: it's gitignored and held a private
   URL.
 
