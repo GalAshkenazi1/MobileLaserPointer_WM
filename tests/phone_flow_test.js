@@ -44,23 +44,28 @@ function runPhone(storage) {
 
     let conn = null;
     class FakePeer {
-        constructor() { this.h = {}; FakePeer.instance = this; }
+        constructor() { this.h = {}; FakePeer.instance = this; FakePeer.count = (FakePeer.count || 0) + 1; }
         on(e, fn) { this.h[e] = fn; }
+        destroy() { this.destroyed = true; }
         connect() {
-            conn = { h: {}, open: true, sent: [], on(e, fn) { this.h[e] = fn; }, send(m) { this.sent.push(JSON.parse(m)); } };
+            conn = { h: {}, open: true, sent: [], on(e, fn) { this.h[e] = fn; },
+                send(m) { if (this.open) this.sent.push(JSON.parse(m)); },
+                close() { this.open = false; this.closed = true; } };
             return conn;
         }
     }
 
     const sandbox = {
         console, Math, JSON, document, Promise, Number, String, Object,
-        NoSleep: class { enable() { return Promise.resolve(); } },
+        NoSleep: class { enable() { return Promise.resolve(); } disable() {} },
         DeviceMotionEvent: class {}, // Android-style: no permission prompt
         Peer: FakePeer,
         Date: class { constructor() { this.v = nowMs; } valueOf() { return this.v; } },
         performance: { now: () => nowMs },
         setInterval: (fn, ms) => { const t = { fn, ms, next: nowMs + ms, live: true }; timers.push(t); return t; },
         clearInterval: t => { if (t) t.live = false; },
+        setTimeout: (fn, ms) => { const t = { fn: () => { t.live = false; fn(); }, ms, next: nowMs + ms, live: true }; timers.push(t); return t; },
+        clearTimeout: t => { if (t) t.live = false; },
         localStorage: storage || { store: {}, getItem(k) { return this.store[k] || null; }, setItem(k, v) { this.store[k] = v; } }
     };
     sandbox.window = sandbox;
@@ -70,7 +75,7 @@ function runPhone(storage) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'phone.js'), 'utf8'), sandbox);
     sandbox.window.onload();
 
-    const states = ['connecting', 'connect', 'waiting', 'calibrating', 'ready', 'paused'];
+    const states = ['connecting', 'connect', 'waiting', 'calibrating', 'ready', 'paused', 'off'];
     const api = {
         el: id => document.getElementById(id),
         q: sel => document.querySelector(sel),
@@ -78,6 +83,9 @@ function runPhone(storage) {
         has: c => document.body.classList.contains(c),
         state: () => states.filter(s => document.body.classList.contains('state-' + s)).join(','),
         sent: () => conn.sent,
+        conn: () => conn,
+        peers: () => FakePeer.count,
+        reconnect() { FakePeer.instance.h.open('PHONE'); conn.h.open(); },
         sentTypes: () => conn.sent.map(m => m.type).filter(Boolean),
         host: msg => conn.h.data(JSON.stringify(msg)),
         advance(ms) {
@@ -386,6 +394,89 @@ function calibrate(p, features) {
     p.host({ type: 'mode', mode: 'laser', message: 'Allow mouse control: System Settings' });
     expect('refusal keeps laser and shows reason', !p.has('clicker-mode') &&
         /Allow mouse control/.test(p.el('status').textContent), p.el('status').textContent);
+
+    // --- Leaving -----------------------------------------------------------
+    {
+        const p = runPhone();
+        calibrate(p, { pause: true, mouse: true });
+        const first = p.conn();
+
+        // Power: one tap only arms it.
+        p.el('power').fire('click');
+        expect('power: first tap only arms', p.state() === 'ready' && p.el('power').classList.contains('armed') &&
+            /again to turn off/.test(p.el('status').textContent));
+        p.advance(3100);
+        expect('power: disarms after 3 s', !p.el('power').classList.contains('armed') && p.state() === 'ready' &&
+            p.el('status').textContent === 'Hold the centre button to point.');
+
+        // Two taps: says bye, closes, shows Off.
+        p.el('trigger').fire('pointerdown', ev());
+        p.el('power').fire('click');
+        p.el('power').fire('click');
+        const tail = types(first.sent.slice(-2));
+        expect('power: stops the laser, then says bye', JSON.stringify(tail) === '["laser_off","bye"]', tail);
+        expect('power: off screen', p.state() === 'off' && p.el('mode_name').textContent === 'Off' &&
+            p.el('trigger_title').textContent === 'Turn on');
+        p.advance(200);
+        expect('power: connection closed', first.closed === true);
+        first.h.close();
+        expect('power: our own close is not an error', p.el('mode_name').textContent === 'Off');
+
+        // Turn on: a fresh connection, then Connect as usual.
+        const peersBefore = p.peers();
+        p.el('trigger').fire('click');
+        expect('turn on: reconnects', p.peers() === peersBefore + 1 && p.state() === 'connecting');
+        p.reconnect();
+        expect('turn on: back to Connect', p.state() === 'connect' && p.conn() !== first);
+        p.el('trigger').fire('click');
+        expect('turn on: sends the same color again', p.sent()[0].color === first.sent[0].color);
+        p.host({ type: 'host_info', features: { pause: true } });
+        p.host({ type: 'calibration_point', index: 0 });
+        expect('turn on: calibrates from point 1', p.state() === 'calibrating' &&
+            p.el('mode_name').textContent === 'Calibrating');
+    }
+    {
+        // The screen quits: an explicit bye.
+        const p = runPhone();
+        calibrate(p, { pause: true });
+        p.el('trigger').fire('pointerdown', ev());
+        p.host({ type: 'bye' });
+        expect('screen bye: shows Screen closed', p.state() === 'off' &&
+            p.el('mode_name').textContent === 'Screen closed' && /closed on the computer/.test(p.el('status').textContent));
+    }
+    {
+        // The screen goes silent (killed, crashed): heartbeat stops.
+        const p = runPhone();
+        calibrate(p, { pause: true });
+        p.host({ type: 'host_alive' });
+        p.advance(4000);
+        p.host({ type: 'host_alive' });
+        p.advance(4000);
+        expect('silence: still connected while heartbeats arrive', p.state() === 'ready');
+        p.advance(2500);
+        expect('silence: Screen closed after 5 s without one', p.state() === 'off' &&
+            p.el('mode_name').textContent === 'Screen closed');
+    }
+    {
+        // An older screen never sends host_alive: no false alarm.
+        const p = runPhone();
+        calibrate(p, { pause: true });
+        p.advance(20000);
+        expect('old screen: no heartbeat, no false alarm', p.state() === 'ready');
+        p.conn().h.close();
+        expect('old screen: a closed connection still shows', p.state() === 'off' &&
+            p.el('mode_name').textContent === 'Disconnected' && p.el('trigger_title').textContent === 'Retry');
+    }
+    {
+        // Long messages switch to smaller type so the remote never moves.
+        const p = runPhone();
+        calibrate(p, { pause: true, mouse: true });
+        p.el('mode_clicker').fire('click');
+        p.host({ type: 'mode', mode: 'laser', message: 'Allow mouse control: System Settings › Privacy & Security › Accessibility › enable the app running the launcher.' });
+        expect('long message uses small type', p.el('status').classList.contains('long'));
+        p.el('pause').fire('click');
+        expect('short message uses normal type', !p.el('status').classList.contains('long'));
+    }
 
     process.exit(failures ? 1 : 0);
 })();

@@ -107,7 +107,9 @@ class FakePeer {
 }
 
 let uuidCounter = 0;
+const intervals = [];        // [fn, ms] registered by host.js
 const sandbox = {
+    setInterval: (fn, ms) => { intervals.push([fn, ms]); return intervals.length; },
     console, Math, JSON, Date: { now: () => nowMs },
     document,
     performance: { now: () => nowMs },
@@ -571,6 +573,34 @@ const scenarios = {
 
         trace.push({ sent1: conn.sent, sent2: conn2.sent });
     }
+};
+
+// Leaving, both ways: a phone's power button (bye), the host's heartbeat,
+// and the host closing.
+scenarios.bye = function() {
+    const conn = connectPhone();
+    const idle = connectPhone();          // open, but never tapped Connect
+    send(conn, { color: 'hsl(0, 90%, 55%)' }); frame(); snapshot('connected');
+
+    intervals.filter(([, ms]) => ms === 1000).forEach(([fn]) => fn());
+    check('heartbeat reaches every open phone',
+        conn.sent.some(m => m.type === 'host_alive') && idle.sent.some(m => m.type === 'host_alive'));
+
+    send(conn, { type: 'bye' }); frame(); snapshot('phone said bye');
+    check('bye drops the phone and shows the QR card again',
+        document.body.classList.contains('awaiting-connection') &&
+        !document.getElementById('qr-panel').classList.contains('connected') &&
+        document.getElementById('status').textContent === 'Waiting for a phone to connect…');
+    const spots = createdElements.filter(e => e.className === 'laser-spot');
+    check('its laser spot is removed', spots.length === 1 && spots[0].removed);
+    conn.emit('close');
+    send(conn, { color: 'hsl(0, 90%, 55%)' });
+    check('a closed phone cannot come back on the old connection',
+        document.body.classList.contains('awaiting-connection'));
+
+    const before = idle.sent.length;
+    (windowListeners.pagehide || []).forEach(fn => fn());
+    check('closing the host says bye to open phones', idle.sent.slice(before).some(m => m.type === 'bye'));
 };
 
 if (!scenarios[scenario]) {

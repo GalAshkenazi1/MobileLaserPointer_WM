@@ -59,4 +59,9 @@ Smoothing feel: if it's too laggy or too jittery, try `?mouse_smoothing=0` on th
 - [ ] Holding a button never opens the text-selection or copy menu.
 - [ ] Auto-pause off: the Pause button turns light and the hint reminds you to pause by hand.
 - [ ] Small phone (e.g. iPhone SE): nothing overlaps or is cut off.
+- [ ] The red power button: one tap shows "Tap the red button again", which goes away after 3 s. Two taps: the phone shows **Off** and the screen shows the QR code again. **Turn on** reconnects.
+- [ ] Quit the launcher (Ctrl+C): within about 5 s the phone shows **Screen closed**.
+- [ ] **Use left hand**: the remote and buttons slide across instead of jumping.
+- [ ] Auto-pause by putting the phone down: the remote does not move when the long message appears.
+- [ ] Screen: the QR card and calibration targets match the phone (a dark disc with a dot in the phone's color).
 

@@ -4,6 +4,8 @@
 var degtorad = Math.PI / 180;
 var initial_matrices = {};
 const CALIBRATION_TIME_MS = 200;
+// How often the host tells each phone it is still here (see phone.js HOST_SILENCE_MS).
+const HOST_ALIVE_MS = 1000;
 
 function euler2quaternion(alpha, beta, gamma) {
   var _x = beta  ? beta  * degtorad : 0; // beta value
@@ -312,7 +314,6 @@ window.onload = function() {
         marker.className = 'calibration-marker';
         marker.style.left = (point.x * 100) + '%';
         marker.style.top = (point.y * 100) + '%';
-        marker.textContent = String(i + 1);
         laserOverlay.appendChild(marker);
         markerElements.push(marker);
 
@@ -557,7 +558,7 @@ window.onload = function() {
         // one-argument setCalibrationStatus() call is fragile: any other code
         // path that re-adds `calibrated` would leave targets invisible.
         document.body.classList.remove('calibrated');
-        setCalibrationStatus('Point at marker 1/5 and tap Mark on the phone.');
+        setCalibrationStatus('Point at target 1 of 5, then press Mark on the phone.');
         updateCalibrationVisuals(performance.now());
         if (conn) conn.send(JSON.stringify({type: 'calibration_point', index: 0}));
     }
@@ -582,14 +583,14 @@ window.onload = function() {
         clone.calibrationIndex++;
 
         if (clone.calibrationIndex < CALIBRATION_POINTS.length) {
-            setCalibrationStatus('Point at marker ' + (clone.calibrationIndex + 1) + '/5 and tap Mark.');
+            setCalibrationStatus('Point at target ' + (clone.calibrationIndex + 1) + ' of 5, then press Mark.');
             conn.send(JSON.stringify({type: 'calibration_point', index: clone.calibrationIndex}));
             return;
         }
 
         var fit = fitCalibration(clone.samples);
         if (!fit) {
-            setCalibrationStatus('Calibration failed (bad pointing angles). Restarting…');
+            setCalibrationStatus('Those points did not fit together. Starting again…');
             startCalibration(uuid, conn);
             return;
         }
@@ -606,7 +607,7 @@ window.onload = function() {
     }
 
     function readyStatusText(clone) {
-        return 'Calibrated — ' + (clone.calibration.rms * 100).toFixed(1) + '% average error. Hold to laser.';
+        return 'Calibrated, average error ' + (clone.calibration.rms * 100).toFixed(1) + '%. Hold the centre button to point.';
     }
 
     function handlePause(uuid, conn) {
@@ -619,7 +620,7 @@ window.onload = function() {
         // Keep `ready` styling so the overlay panel stays hidden mid-talk;
         // body.paused (set in updateCalibrationVisuals) brings back only the
         // centre target.
-        setCalibrationStatus('Paused — point at the centre target and tap Resume.', true);
+        setCalibrationStatus('Paused. Aim at the centre target, then press Resume.', true);
         updateCalibrationVisuals(performance.now());
         if (conn) conn.send(JSON.stringify({type: 'paused'}));
     }
@@ -654,6 +655,8 @@ window.onload = function() {
         if (conn) conn.send(JSON.stringify({type: 'resumed'}));
     }
 
+    var shownTargetColor = null;
+
     function updateCalibrationVisuals(now) {
         var active = null;
         Object.values(clones).some(function(clone) {
@@ -670,6 +673,18 @@ window.onload = function() {
             return clone.paused;
         });
         document.body.classList.toggle('paused', anyPaused);
+
+        // Targets take the color of the phone they belong to, like the
+        // phone's own calibration map.
+        var owner = active || (anyPaused && Object.values(clones).filter(function(clone) {
+            return clone.paused;
+        })[0]);
+        var targetColor = owner ? owner.color : '';
+        if (targetColor !== shownTargetColor && laserOverlay.style.setProperty) {
+            laserOverlay.style.setProperty('--target', targetColor || '#E9EBED');
+            document.body.style.setProperty('--target', targetColor || '#8A9096');
+        }
+        shownTargetColor = targetColor;
 
         markerElements.forEach(function(marker, i) {
             var visible = active
@@ -788,6 +803,45 @@ window.onload = function() {
             '   γ ' + (data.gamma === null ? '–' : data.gamma.toFixed(1));
     }
 
+    // --- Phone connections ------------------------------------------------
+    // Every open phone connection, even before its Connect tap.
+    var openConns = [];
+
+    function sendToAll(message) {
+        var text = JSON.stringify(message);
+        openConns.forEach(function(conn) {
+            try { if (conn.open) conn.send(text); } catch (e) {}
+        });
+    }
+
+    // The phone shows "Screen closed" once these stop (HOST_ALIVE_MS).
+    if (typeof setInterval === 'function') {
+        setInterval(function() { sendToAll({type: 'host_alive'}); }, HOST_ALIVE_MS);
+    }
+    if (typeof window.addEventListener === 'function') {
+        ['pagehide', 'beforeunload'].forEach(function(name) {
+            window.addEventListener(name, function() { sendToAll({type: 'bye'}); });
+        });
+    }
+
+    // A phone left: it closed, or said bye (its power button).
+    function dropPhone(conn) {
+        openConns = openConns.filter(function(other) { return other !== conn; });
+        if (conn.uuid in clones) {
+            setOutputMode(clones[conn.uuid], 'laser'); // releases buttons, frees the mouse
+            clones[conn.uuid].spotElement.remove();
+            delete clones[conn.uuid];
+        }
+        delete initial_matrices[conn.uuid];
+        var n = Object.keys(clones).length;
+        setStatus(n ? 'Phone connected (' + n + ')' : 'Waiting for a phone to connect…');
+        if (!n) {
+            setCalibrationStatus('Not calibrated');
+            document.body.classList.add('awaiting-connection');
+            document.getElementById('qr-panel').classList.remove('connected');
+        }
+    }
+
     peer.on('open', function(id) {
         makeQR(getPhoneUrl().split('#')[0] + '#hid=' + id);
         document.body.classList.add('awaiting-connection');
@@ -795,12 +849,17 @@ window.onload = function() {
 
         peer.on('connection', function(conn) {
             conn.uuid = uuidv4();
+            openConns.push(conn);
 
             conn.on('data', function(data) {
                 data = JSON.parse(data);
                 if (!data || typeof data !== 'object') return;
 
-                if (data.type === 'recalibrate') {
+                if (conn.gone) return;
+                if (data.type === 'bye') {
+                    conn.gone = true;
+                    dropPhone(conn);
+                } else if (data.type === 'recalibrate') {
                     // Handle first so no other branch can swallow it.
                     startCalibration(conn.uuid, conn);
                 } else if (data.type === 'set_color') {
@@ -869,18 +928,9 @@ window.onload = function() {
             });
 
             conn.on('close', function() {
-                if (conn.uuid in clones) {
-                    setOutputMode(clones[conn.uuid], 'laser'); // releases buttons, frees the mouse
-                    clones[conn.uuid].spotElement.remove();
-                    delete clones[conn.uuid];
-                }
-                delete initial_matrices[conn.uuid];
-                var n = Object.keys(clones).length;
-                setStatus(n ? 'Phone connected (' + n + ')' : 'Waiting for a phone to connect…');
-                if (!n) {
-                    setCalibrationStatus('Not calibrated');
-                    document.body.classList.add('awaiting-connection');
-                }
+                if (conn.gone) return;
+                conn.gone = true;
+                dropPhone(conn);
             });
 
             conn.on('error', function(err) {

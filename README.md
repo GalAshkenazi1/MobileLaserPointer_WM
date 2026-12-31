@@ -83,7 +83,13 @@ the apps underneath. Once you've calibrated, only the laser dot is visible.
   remote and the dot on screen change together.
 - **Recalibrate**: use it any time the setup changes, for example if you move
   to another spot in the room.
+- **Turn off**: tap the small red button in the top corner twice. The phone
+  disconnects and the QR code comes back on the screen. Tap **Turn on** to
+  reconnect.
 - **Several phones** can connect at once, and each gets its own color.
+- **Quit on the computer** and the phone says **Screen closed** within a few
+  seconds, instead of staying on the remote.
+- **Use left hand** slides the remote and the buttons over to the other side.
 
 ### Put-down pause
 
@@ -147,6 +153,7 @@ here too.
 | A warning about WebView2 (Windows) | Install the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Windows 11 already includes it. |
 | A fullscreen app hides the overlay (macOS) | Start with `--screensaver-level`. |
 | The overlay is on the wrong monitor | Start with `--display 1` (or `2`…). `0` is the main display. |
+| The phone says **Screen closed** | The launcher stopped or the computer went to sleep. Start it again and scan the new QR code. |
 | The laser is off after you put the phone down | Tap **Pause**, point at the centre and tap **Resume**. If it's still off, tap **Recalibrate**. |
 | The phone won't connect | Both devices need internet. Each launch shows a new QR code, so scan the current one. |
 | You want to check the overlay without a phone | Run `python3 laser_overlay.py --test-pattern`. Then check that you can see through it, that it fills the screen, and that clicks pass through. |

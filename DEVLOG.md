@@ -50,11 +50,21 @@ third-party code is vendored in `vendor/` (three.js, PeerJS, qrcode.js, NoSleep.
     `{type:'laser_on'}` (200 ms heartbeat = "pointer active", laser or cursor),
     `{type:'laser_off'}`, `{type:'reset_mirror'}` (compat only, no UI),
     `{type:'pause'}`, `{type:'resume_mark',id}`, `{type:'mode',mode:'laser'|'mouse'}`,
-    `{type:'btn',button:'left'|'right',down}`, `{type:'scroll',lines}`.
+    `{type:'btn',button:'left'|'right',down}`, `{type:'scroll',lines}`,
+    `{type:'bye'}` (power button: the host drops the phone at once).
   - host → phone: `{type:'host_info',features:{pause,mouse}}` (on connect, and
     again when the pywebview api appears), `{type:'calibration_point',index}`,
     `{type:'calibration_done',rms}`, `{type:'paused'}`, `{type:'resumed'}`,
-    `{type:'mode',mode,message}` (the mode actually in effect + refusal reason).
+    `{type:'mode',mode,message}` (the mode actually in effect + refusal reason),
+    `{type:'host_alive'}` (every `HOST_ALIVE_MS` 1 s, to every open connection),
+    `{type:'bye'}` (on pagehide/beforeunload).
+- **Leaving.** The phone shows "Screen closed" on a host `bye`, or when a host
+  that has sent `host_alive` stays silent for `HOST_SILENCE_MS` (5 s): a Ctrl+C'd
+  launcher runs no page code, so silence is the only signal. Old hosts never send
+  `host_alive`, so there is no false alarm; a PeerJS `close` still shows
+  "Disconnected". Power off sends `bye`, closes the connection and destroys the
+  Peer; Turn on / Retry makes a fresh Peer to the same `hid` (works while that
+  host is still running) and goes through Connect and calibration again.
 - **Version skew is handled additively.** The phone only shows controls named in
   `host_info.features`, so a new phone on an old host never sends pause/mode
   messages. The host ignores any `type` it does not know (it used to treat
@@ -110,7 +120,17 @@ pre-calibration aiming spot. The user likes the current jitter behaviour — do 
   pill dot, LED, calibration target and pressed button. The page no longer paints its
   background with the laser color.
 - Font: Atkinson Hyperlegible, vendored in `vendor/fonts/` (OFL, see `OFL.txt`).
-- Short screens (`max-height: 700px`, iPhone SE) get tighter spacing.
+- Short screens (`max-height: 700px`, iPhone SE) get tighter spacing; narrow ones
+  (`max-width: 370px`) smaller pills so row 1 clears the power button.
+- Power button: small red, top corner opposite the hand side of the pills; two taps
+  (`POWER_CONFIRM_MS` 3 s) so a stray touch can't end a talk.
+- Remote sections all have fixed heights (hint = 4 lines, `.long` = smaller type
+  past 84 chars), so changing text never moves the remote.
+- Hand switch animates with FLIP (measure, switch class, `el.animate` from the old
+  offset; 460 ms), skipped under reduced motion.
+- Screen side (`host.css`) uses the same language: Atkinson Hyperlegible, light
+  cards, calibration targets as dark discs whose dot is the calibrating (or
+  paused) phone's color via the `--target` variable, marked points as white dots.
 - Before a phone connects: large centered QR card (`awaiting-connection`,
   `min(58vmin, 520px)`). After connect: compact panel.
 - After calibration: panel, markers and ghosts fade/hide; only the laser spot remains.

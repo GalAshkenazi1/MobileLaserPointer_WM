@@ -1,3 +1,33 @@
+/* Screen side, in the phone remote's design language: the same font, light
+   pill cards with dark ink, and calibration targets shaped like the remote's
+   centre button (a dark disc whose dot takes the phone's laser color).
+   Body classes: overlay, awaiting-connection, calibrated, paused. */
+
+@font-face {
+    font-family: "Atkinson Hyperlegible";
+    font-weight: 400;
+    font-display: swap;
+    src: url("vendor/fonts/atkinson-hyperlegible-400.woff2") format("woff2");
+}
+
+@font-face {
+    font-family: "Atkinson Hyperlegible";
+    font-weight: 700;
+    font-display: swap;
+    src: url("vendor/fonts/atkinson-hyperlegible-700.woff2") format("woff2");
+}
+
+:root {
+    --ground: #D9DCDF;
+    --ink: #24272A;
+    --card: #F4F5F6;
+    --pill: #E4E7EA;
+    --body: #33373B;
+    --on-body: #EEF0F2;
+    --muted: #5C6268;
+    --target: #E9EBED;
+}
+
 * { box-sizing: border-box; }
 
 html, body {
@@ -7,10 +37,9 @@ html, body {
 }
 
 body {
-    background:
-        radial-gradient(circle at 50% 40%, #18233a 0%, #0a0f19 55%, #05070c 100%);
-    color: #e7ecf5;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--ground);
+    color: var(--ink);
+    font-family: "Atkinson Hyperlegible", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
 #laser-overlay {
@@ -20,35 +49,53 @@ body {
     pointer-events: none;
 }
 
+/* --- Card ---------------------------------------------------------------- */
+
 #panel {
     position: fixed;
     top: 20px;
     left: 50%;
     z-index: 2;
-    width: 320px;
+    width: 340px;
     max-width: calc(100vw - 40px);
     max-height: calc(100vh - 40px);
     overflow-y: auto;
     transform: translateX(-50%);
-    padding: 18px 20px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 14px;
-    background: rgba(8, 13, 22, 0.72);
-    backdrop-filter: blur(10px);
-    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+    padding: 22px 24px 20px;
+    border-radius: 28px;
+    background: var(--card);
+    box-shadow: 0 20px 50px rgba(36, 39, 42, 0.22);
+}
+
+.panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+}
+
+.led {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #8A9096;
+}
+
+body:not(.awaiting-connection) .led {
+    background: var(--target);
+    box-shadow: 0 0 10px var(--target);
 }
 
 #panel h1 {
-    margin: 0 0 8px;
+    margin: 0;
     font-size: 20px;
-    font-weight: 600;
-    letter-spacing: 0.02em;
-    text-align: center;
+    font-weight: 700;
 }
 
 #status {
-    margin: 0 0 14px;
-    color: #9fb3d1;
+    margin: 4px 0 16px;
+    color: var(--muted);
     font-size: 14px;
     text-align: center;
 }
@@ -57,102 +104,99 @@ body {
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 12px;
-    margin-bottom: 10px;
-    border-radius: 10px;
-    background: rgba(255, 255, 255, 0.06);
+    gap: 12px;
+    margin-bottom: 14px;
     transition: opacity 0.3s ease;
 }
 
-#qr-panel.connected {
-    opacity: 0.35;
-}
+#qr-panel.connected { opacity: 0.35; }
 
 #qr-code {
     line-height: 0;
-    background: white;
-    padding: 8px;
-    border-radius: 6px;
+    padding: 12px;
+    border-radius: 20px;
+    background: #FFFFFF;
 }
 
 #qr-code img {
     display: block;
     width: 150px;
     height: 150px;
+    image-rendering: pixelated;
 }
 
 .hint {
-    margin: 8px 0 0;
-    color: #a9b6ca;
-    font-size: 13px;
+    margin: 0;
+    color: var(--muted);
+    font-size: 14px;
     line-height: 1.45;
+    text-align: center;
+}
+
+.hint strong { color: var(--ink); }
+
+.calibration-status {
+    margin: 14px 0 0;
+    padding: 10px 16px;
+    border-radius: 22px;
+    background: var(--pill);
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.35;
+    text-align: center;
 }
 
 .readout {
-    margin: 14px 0 0;
-    padding-top: 12px;
-    border-top: 1px solid rgba(255, 255, 255, 0.1);
-    color: #7f92ad;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    margin: 12px 0 0;
+    color: #8A9096;
     font-size: 12px;
+    font-variant-numeric: tabular-nums;
     text-align: center;
     white-space: pre;
 }
 
-.calibration-status {
-    margin: 12px 0 0;
-    padding: 8px 10px;
-    border-radius: 8px;
-    background: rgba(255, 209, 102, 0.1);
-    color: #ffd166;
-    font-size: 12px;
-    line-height: 1.4;
-    text-align: center;
-}
+/* --- Calibration targets ------------------------------------------------ */
 
-.calibration-status.ready {
-    background: rgba(77, 227, 208, 0.1);
-    color: #4de3d0;
-}
-
+/* Like the remote's centre button: a dark disc, here with the phone's laser
+   color as its dot. The light rim keeps it visible on dark slides too. */
 .calibration-marker {
     position: absolute;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 44px;
-    height: 44px;
-    border: 3px solid #ffd166;
+    width: 60px;
+    height: 60px;
     border-radius: 50%;
-    background: rgba(8, 13, 22, 0.7);
-    color: #ffd166;
-    font-size: 15px;
-    font-weight: 700;
+    background: var(--body);
+    box-shadow: 0 0 0 3px var(--on-body), 0 12px 30px rgba(0, 0, 0, 0.35);
     opacity: 0;
     transform: translate(-50%, -50%);
     transition: opacity 0.15s ease;
-    box-shadow: 0 0 16px rgba(255, 209, 102, 0.55);
 }
 
-.calibration-marker.visible {
-    opacity: 1;
+.calibration-marker::after {
+    content: "";
+    position: absolute;
+    inset: 20px;
+    border-radius: 50%;
+    background: var(--target);
+    box-shadow: 0 0 0 7px rgba(255, 255, 255, 0.12), 0 0 16px var(--target);
 }
 
+.calibration-marker.visible { opacity: 1; }
+
+/* A point already marked: the white dot of the phone's map. */
 .calibration-ghost {
     position: absolute;
-    width: 13px;
-    height: 13px;
+    width: 14px;
+    height: 14px;
     border-radius: 50%;
-    background: #4de3d0;
+    background: var(--on-body);
+    box-shadow: 0 0 0 3px var(--body);
     opacity: 0;
     transform: translate(-50%, -50%);
     transition: opacity 0.15s ease;
-    box-shadow: 0 0 10px 3px rgba(77, 227, 208, 0.65);
 }
 
-.calibration-ghost.visible {
-    opacity: 0.9;
-}
+.calibration-ghost.visible { opacity: 1; }
 
 .laser-spot {
     position: absolute;
@@ -166,39 +210,62 @@ body {
     box-shadow: 0 0 22px 8px #6ad7ff;
 }
 
-.laser-spot.visible {
-    opacity: 1;
-}
+.laser-spot.visible { opacity: 1; }
 
-/* Desktop overlay mode: transparent background, compact panel, no leftover chrome. */
-body.overlay {
-    background: transparent;
-}
+/* --- Desktop overlay ------------------------------------------------------ */
+
+body.overlay { background: transparent; }
 
 body.overlay #panel {
-    width: 280px;
-    padding: 12px 14px;
-    background: rgba(8, 13, 22, 0.55);
+    width: 320px;
+    padding: 18px 20px;
     transition: opacity 0.3s ease;
 }
 
-body.overlay #panel h1 {
-    font-size: 16px;
+body.overlay #panel h1 { font-size: 17px; }
+body.overlay .readout { display: none; }
+body.overlay #qr-panel.connected { display: none; }
+body.overlay .how { display: none; }
+body.overlay.calibrated #panel { opacity: 0; }
+
+/* Big centred QR card while waiting for the phone. */
+body.overlay.awaiting-connection #panel {
+    top: 50%;
+    left: 50%;
+    width: min(78vmin, 640px);
+    max-height: calc(100vh - 40px);
+    padding: 30px 32px 28px;
+    transform: translate(-50%, -50%);
 }
 
-body.overlay #qr-panel.connected {
-    display: none;
+body.overlay.awaiting-connection #panel h1 { font-size: 24px; }
+body.overlay.awaiting-connection #status { font-size: 16px; margin-bottom: 20px; }
+body.overlay.awaiting-connection #qr-code { padding: 18px; border-radius: 28px; }
+
+body.overlay.awaiting-connection #qr-code img {
+    width: min(52vmin, 480px);
+    height: auto;
 }
 
-body.overlay.calibrated #panel {
-    opacity: 0;
+body.overlay.awaiting-connection #qr-panel .hint { font-size: 17px; }
+body.overlay.awaiting-connection .calibration-status { display: none; }
+
+body.overlay.calibrated .calibration-marker,
+body.overlay.calibrated .calibration-ghost {
+    opacity: 0 !important;
+}
+
+/* Put-down pause: keep the card hidden but bring back the centre target the
+   phone must point at to resume. Needs to beat the !important rule above. */
+body.overlay.calibrated.paused .calibration-marker.visible {
+    opacity: 1 !important;
 }
 
 @media (max-width: 600px) {
     #panel {
         top: 12px;
-        width: 250px;
-        padding: 14px;
+        width: 280px;
+        padding: 16px;
     }
 
     #qr-code img {
@@ -207,63 +274,6 @@ body.overlay.calibrated #panel {
     }
 }
 
-/* Big centered QR card while waiting for the phone. */
-body.overlay.awaiting-connection #panel {
-    top: 50%;
-    left: 50%;
-    width: min(82vmin, 680px);
-    max-height: calc(100vh - 40px);
-    padding: 22px;
-    transform: translate(-50%, -50%);
-    background: rgba(8, 13, 22, 0.92);
-    text-align: center;
-}
-
-body.overlay.awaiting-connection #panel h1 {
-    font-size: 22px;
-}
-
-body.overlay.awaiting-connection #status {
-    font-size: 15px;
-}
-
-body.overlay.awaiting-connection #qr-panel {
-    margin-top: 14px;
-    padding: 16px;
-    background: rgba(255, 255, 255, 0.96);
-}
-
-body.overlay.awaiting-connection #qr-code {
-    padding: 12px;
-}
-
-body.overlay.awaiting-connection #qr-code img {
-    width: min(58vmin, 520px);
-    height: auto;
-}
-
-body.overlay.awaiting-connection #qr-panel .hint {
-    color: #10141c;
-    font-size: 14px;
-}
-
-body.overlay.awaiting-connection .readout {
-    display: none;
-}
-
-body.overlay.calibrated .calibration-marker,
-body.overlay.calibrated .calibration-ghost {
-    opacity: 0 !important;
-}
-
-/* Put-down pause: keep the panel hidden but bring back the centre target the
-   phone must point at to resume. Needs to beat the !important rule above. */
-body.overlay.calibrated.paused .calibration-marker.visible {
-    opacity: 1 !important;
-}
-
-body.paused .calibration-marker.visible {
-    border-color: #4de3d0;
-    color: #4de3d0;
-    box-shadow: 0 0 16px rgba(77, 227, 208, 0.55);
+@media (prefers-reduced-motion: reduce) {
+    #qr-panel, #panel, .calibration-marker, .calibration-ghost { transition: none; }
 }

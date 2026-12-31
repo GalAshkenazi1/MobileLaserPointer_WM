@@ -1,0 +1,61 @@
+[
+ {
+  "label": "connected",
+  "status": "Phone connected (1)",
+  "calib": "Point at target 1 of 5, then press Mark on the phone.",
+  "body": "",
+  "markers": "10000",
+  "ghosts": "00000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": false,
+    "left": null,
+    "top": null,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(0, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "check": "heartbeat reaches every open phone",
+  "ok": true,
+  "detail": null
+ },
+ {
+  "label": "phone said bye",
+  "status": "Waiting for a phone to connect…",
+  "calib": "Not calibrated",
+  "body": "awaiting-connection",
+  "markers": "00000",
+  "ghosts": "00000",
+  "spots": [
+   {
+    "visible": false,
+    "removed": true,
+    "left": null,
+    "top": null,
+    "bg": "radial-gradient(circle, #fff 0 16%, hsl(0, 90%, 55%) 42%, transparent 72%)"
+   }
+  ]
+ },
+ {
+  "check": "bye drops the phone and shows the QR card again",
+  "ok": true,
+  "detail": null
+ },
+ {
+  "check": "its laser spot is removed",
+  "ok": true,
+  "detail": null
+ },
+ {
+  "check": "a closed phone cannot come back on the old connection",
+  "ok": true,
+  "detail": null
+ },
+ {
+  "check": "closing the host says bye to open phones",
+  "ok": true,
+  "detail": null
+ }
+]

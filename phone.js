@@ -30,6 +30,11 @@ const DOUBLE_TAP_MS = 300;
 const TAP_MAX_MS = 250;
 // Scroll ring: degrees of thumb travel per scroll line (clockwise = down).
 const RING_DEG_PER_LINE = 15;
+// The screen sends host_alive every second. After this long without one
+// (from a screen that sent it before), the phone treats the screen as closed.
+const HOST_SILENCE_MS = 5000;
+// The power button needs a second tap within this time.
+const POWER_CONFIRM_MS = 3000;
 
 // --- Put-down detection ----------------------------------------------------
 // A phone lying on a table is far stiller than any hand can hold it. We pause
@@ -132,7 +137,7 @@ function createPutDownDetector(config) {
 
 window.onload = function() {
     var noSleep = new NoSleep();
-    var peer = new Peer();
+    var peer = null;
     var self_data = genIdAndColor();
     var body = document.body;
     var rootStyle = document.documentElement.style;
@@ -163,11 +168,21 @@ window.onload = function() {
     var colorScrim = $('color_scrim');
     var colorDone = $('color_done');
     var hueGrid = $('hue_grid');
+    var remote = $('remote');
+    var powerButton = $('power');
     var hostId = window.location.hash.replace('#hid=', '');
 
     var conn = null;
-    // connecting → connect → waiting → calibrating → ready ⇄ paused
+    // connecting → connect → waiting → calibrating → ready ⇄ paused;
+    // off after the power button, a lost connection or a closed screen.
     var uiState = 'connecting';
+    var offReason = 'power';     // 'power', 'lost' or 'closed'
+    var offMessage = '';
+    var lastHostAlive = 0;       // 0 until the screen sends host_alive
+    var hostWatch = null;
+    var powerArmTimer = null;
+    var orientationStarted = false;
+    var motionStarted = false;
     var calibrationIndex = 0;
     var calibrated = false;
     var paused = false;
@@ -203,11 +218,14 @@ window.onload = function() {
 
     function setStatus(text) {
         status.textContent = text;
+        // The hint slot has a fixed height; long messages use smaller type
+        // so nothing on the remote moves.
+        status.classList.toggle('long', String(text).length > 84);
     }
 
     // --- Screen states ---------------------------------------------------
 
-    var STATES = ['connecting', 'connect', 'waiting', 'calibrating', 'ready', 'paused'];
+    var STATES = ['connecting', 'connect', 'waiting', 'calibrating', 'ready', 'paused', 'off'];
 
     function defaultHint() {
         switch (uiState) {
@@ -215,6 +233,11 @@ window.onload = function() {
             case 'waiting': return 'Waiting for the screen to start calibration…';
             case 'calibrating': return 'Point at the lit target on the screen, then press Mark.';
             case 'paused': return 'Aim at the centre of the screen, then press Resume.';
+            case 'off':
+                if (offMessage) return offMessage;
+                if (offReason === 'closed') return 'The pointer was closed on the computer. Start it again, then scan the new QR code.';
+                if (offReason === 'lost') return 'The connection to the screen dropped. Tap Retry to reconnect.';
+                return 'Tap Turn on to connect to the screen again.';
             case 'ready':
                 if (outputMode === 'mouse') return 'Turn the ring to scroll. Tap L or R to click.';
                 return autoPause || !hostFeatures.pause
@@ -243,7 +266,10 @@ window.onload = function() {
             calibrating: ['Calibrating', 'Point ' + (calibrationIndex + 1) + ' of 5', 'Mark', point],
             ready: [clicker ? 'Clicker' : 'Laser', 'Connected to the screen', 'Hold',
                 clicker ? 'double-tap to click' : 'to point'],
-            paused: ['Paused', 'Still connected', 'Resume', 'when aimed']
+            paused: ['Paused', 'Still connected', 'Resume', 'when aimed'],
+            off: offReason === 'power'
+                ? ['Off', 'Not connected', 'Turn on', 'tap to reconnect']
+                : [offReason === 'closed' ? 'Screen closed' : 'Disconnected', 'Not connected', 'Retry', 'tap to reconnect']
         }[uiState];
         modeName.textContent = texts[0];
         substatus.textContent = texts[1];
@@ -329,6 +355,8 @@ window.onload = function() {
     // --- Orientation stream ----------------------------------------------
 
     function startOrientationStream() {
+        if (orientationStarted) return;
+        orientationStarted = true;
         // t1 is intentionally fixed, exactly as in the reference implementation.
         // dt_ms therefore grows with time, which triggers the host's baseline on
         // the first sample after CALIBRATION_TIME_MS. Our laser calibration is
@@ -505,6 +533,8 @@ window.onload = function() {
     // second prompt or user gesture. If refused, auto-pause stays off and
     // the Pause button still works.
     function startMotionStream() {
+        if (motionStarted) return;
+        motionStarted = true;
         requestMotionPermission().then(function(granted) {
             if (granted) window.addEventListener('devicemotion', handleMotion, true);
         });
@@ -524,7 +554,11 @@ window.onload = function() {
 
         if (ackRetry && data.type === ackRetry.ackType) cancelAckRetry();
 
-        if (data.type === 'host_info') {
+        if (data.type === 'host_alive') {
+            lastHostAlive = performance.now();
+        } else if (data.type === 'bye') {
+            screenGone('closed');
+        } else if (data.type === 'host_info') {
             hostFeatures = (data.features && typeof data.features === 'object') ? data.features : {};
             if (!hostFeatures.mouse) outputMode = 'laser';
             if (calibrated && !paused) enterReadyUi();
@@ -639,7 +673,8 @@ window.onload = function() {
     });
 
     trigger.addEventListener('click', function() {
-        if (uiState === 'connect') startSession();
+        if (uiState === 'off') connectToHost();
+        else if (uiState === 'connect') startSession();
         else if (uiState === 'calibrating') send({type: 'calibration_mark'});
         else if (uiState === 'paused') resume();
     });
@@ -724,10 +759,60 @@ window.onload = function() {
         render();
     });
 
+    // Slide the remote and the top buttons to their new places instead of
+    // jumping: measure, switch sides, then animate from the old positions.
+    function animateMove(change) {
+        var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (reduce || typeof remote.animate !== 'function' || !document.querySelectorAll) {
+            change();
+            return;
+        }
+        var moving = [remote, powerButton].concat(Array.prototype.slice.call(document.querySelectorAll('.pill')));
+        var before = moving.map(function(el) { return el.getBoundingClientRect(); });
+        change();
+        moving.forEach(function(el, i) {
+            var after = el.getBoundingClientRect();
+            if (!after.width || !before[i].width) return;
+            var dx = before[i].left - after.left;
+            var dy = before[i].top - after.top;
+            if (!dx && !dy) return;
+            el.animate([
+                {transform: 'translate(' + dx + 'px, ' + dy + 'px)'},
+                {transform: 'translate(0, 0)'}
+            ], {duration: 460, easing: 'cubic-bezier(0.22, 1, 0.36, 1)'});
+        });
+    }
+
     handToggle.addEventListener('click', function() {
-        leftHanded = !leftHanded;
-        try { localStorage.setItem('hand', leftHanded ? 'left' : 'right'); } catch (e) {}
-        render();
+        animateMove(function() {
+            leftHanded = !leftHanded;
+            try { localStorage.setItem('hand', leftHanded ? 'left' : 'right'); } catch (e) {}
+            render();
+        });
+    });
+
+    // Power: the first tap arms it, a second tap within POWER_CONFIRM_MS
+    // disconnects. A stray touch in the corner can't end a talk.
+    function disarmPower() {
+        if (powerArmTimer) {
+            clearTimeout(powerArmTimer);
+            powerArmTimer = null;
+        }
+        powerButton.classList.remove('armed');
+    }
+
+    powerButton.addEventListener('click', function() {
+        if (powerArmTimer) {
+            disarmPower();
+            powerOff();
+            return;
+        }
+        powerButton.classList.add('armed');
+        setStatus('Tap the red button again to turn off.');
+        powerArmTimer = setTimeout(function() {
+            disarmPower();
+            setStatus(defaultHint());
+        }, POWER_CONFIRM_MS);
     });
 
     window.addEventListener('blur', stopPointing);
@@ -737,6 +822,58 @@ window.onload = function() {
     });
 
     // --- Connection ------------------------------------------------------
+
+    // --- Off ---------------------------------------------------------------
+
+    function enterOffUi(reason, message) {
+        stopPointing();
+        cancelAckRetry();
+        awaitingRecalibAck = false;
+        if (recalibRetry) {
+            clearInterval(recalibRetry);
+            recalibRetry = null;
+        }
+        disarmPower();
+        setColorOpen(false);
+        if (hostWatch) {
+            clearInterval(hostWatch);
+            hostWatch = null;
+        }
+        lastHostAlive = 0;
+        calibrated = false;
+        paused = false;
+        calibrationIndex = 0;
+        outputMode = 'laser';
+        hostFeatures = {};
+        offReason = reason;
+        offMessage = message || '';
+        try { noSleep.disable(); } catch (e) {}
+        setUiState('off');
+    }
+
+    // Drop the connection without waiting for PeerJS to notice.
+    function dropConnection() {
+        var oldConn = conn, oldPeer = peer;
+        conn = null;
+        peer = null;
+        setTimeout(function() {
+            try { if (oldConn) oldConn.close(); } catch (e) {}
+            try { if (oldPeer) oldPeer.destroy(); } catch (e) {}
+        }, 150);
+    }
+
+    function powerOff() {
+        stopPointing();
+        send({type: 'bye'}); // lets the screen drop this phone at once
+        dropConnection();
+        enterOffUi('power');
+    }
+
+    function screenGone(reason) {
+        if (uiState === 'off') return;
+        dropConnection();
+        enterOffUi(reason);
+    }
 
     function startSession() {
         noSleep.enable().catch(function() {});
@@ -762,30 +899,54 @@ window.onload = function() {
         }
     }
 
-    render();
+    function connectToHost() {
+        offMessage = '';
+        setUiState('connecting');
+        var thisPeer = new Peer();
+        peer = thisPeer;
 
-    peer.on('open', function(id) {
-        conn = peer.connect(hostId);
+        thisPeer.on('open', function() {
+            if (peer !== thisPeer) return;
+            var thisConn = thisPeer.connect(hostId);
+            conn = thisConn;
 
-        conn.on('open', function() {
-            setUiState('connect');
+            thisConn.on('open', function() {
+                if (conn !== thisConn) return;
+                setUiState('connect');
+                // Watch for a screen that stops answering (quit, crash,
+                // computer asleep). Only screens that send host_alive count.
+                if (hostWatch) clearInterval(hostWatch);
+                hostWatch = setInterval(function() {
+                    if (lastHostAlive && performance.now() - lastHostAlive > HOST_SILENCE_MS) {
+                        screenGone('closed');
+                    }
+                }, 1000);
+            });
+
+            thisConn.on('data', function(data) {
+                if (conn === thisConn) handleHostData(data);
+            });
+
+            thisConn.on('close', function() {
+                if (conn === thisConn) screenGone('lost');
+            });
+
+            thisConn.on('error', function(err) {
+                console.error(err);
+            });
         });
 
-        conn.on('data', handleHostData);
-
-        conn.on('close', function() {
-            stopPointing();
-            setStatus('Disconnected from the screen. Scan the QR code again.');
-        });
-
-        conn.on('error', function(err) {
-            setStatus('Connection error: ' + err.type);
+        thisPeer.on('error', function(err) {
+            if (peer !== thisPeer) return;
             console.error(err);
+            var wasConnecting = uiState === 'connecting';
+            dropConnection();
+            enterOffUi(wasConnecting ? 'closed' : 'lost', err.type === 'peer-unavailable'
+                ? 'This screen is no longer open. Scan the QR code on the computer again.'
+                : 'Connection error (' + err.type + '). Tap Retry to try again.');
         });
-    });
+    }
 
-    peer.on('error', function(err) {
-        setStatus('Connection error: ' + err.type + '. Scan the QR code again.');
-        console.error(err);
-    });
+    render();
+    connectToHost();
 }

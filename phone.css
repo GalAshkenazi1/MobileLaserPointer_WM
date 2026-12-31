@@ -1,7 +1,7 @@
 /* Phone controller: a "remote" held in one hand. The remote hugs the thumb
    side (right by default, mirrored with body.left-handed); rarely used
    actions sit at the top. Visibility is driven by body classes:
-   state-<connecting|connect|waiting|calibrating|ready|paused>, plus
+   state-<connecting|connect|waiting|calibrating|ready|paused|off>, plus
    clicker-mode, left-handed, auto-off, color-open, has-pause, has-mouse. */
 
 @font-face {
@@ -29,6 +29,7 @@
     --trigger: #565C62;
     --on-body: #E9EBED;
     --muted: #AEB4BA;
+    --power: #D9363E;
     --laser: #E42525;
     --laser-glow: rgba(228, 37, 37, 0.33);
 }
@@ -81,7 +82,7 @@ button:focus-visible {
 
 .pill-row {
     display: flex;
-    gap: 10px;
+    gap: 8px;
 }
 
 body.left-handed .top-actions { align-items: flex-end; }
@@ -92,11 +93,11 @@ body.left-handed .pill-row { flex-direction: row-reverse; }
     align-items: center;
     gap: 8px;
     height: 44px;
-    padding: 0 18px 0 13px;
+    padding: 0 15px 0 12px;
     border-radius: 22px;
     background: var(--pill);
     color: var(--ink);
-    font-size: 15px;
+    font-size: 14px;
     font-weight: 700;
     white-space: nowrap;
 }
@@ -104,7 +105,7 @@ body.left-handed .pill-row { flex-direction: row-reverse; }
 .pill:active { transform: scale(0.97); }
 
 /* The icon shows the hand you would switch to. */
-.hand-icon { transform: scaleX(-1); }
+.hand-icon { transform: scaleX(-1); transition: transform 460ms cubic-bezier(0.22, 1, 0.36, 1); }
 body.left-handed .hand-icon { transform: none; }
 
 .color-dot {
@@ -124,10 +125,44 @@ body.left-handed .hand-icon { transform: none; }
 
 body.auto-off .auto-dot { background: transparent; }
 
+/* Power: small and red, in the top corner away from the thumb's path. */
+.power {
+    position: absolute;
+    top: calc(max(24px, env(safe-area-inset-top)) + 4px);
+    right: 16px;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border-radius: 50%;
+    background: var(--power);
+    color: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 10px rgba(217, 54, 62, 0.28);
+    transition: box-shadow 160ms;
+}
+
+/* A 44px touch target around the 36px button. */
+.power::before {
+    content: "";
+    position: absolute;
+    inset: -4px;
+    border-radius: 50%;
+}
+
+.power.armed { box-shadow: 0 0 0 6px rgba(217, 54, 62, 0.3), 0 4px 10px rgba(217, 54, 62, 0.28); }
+
+body.left-handed .power { right: auto; left: 16px; }
+
+body.state-connecting .power,
+body.state-off .power { display: none; }
+
 /* Hidden until they mean something. */
 body.state-connecting #recalibrate,
 body.state-connect #recalibrate,
 body.state-waiting #recalibrate,
+body.state-off #recalibrate,
 body:not(.has-pause) #auto_pause {
     display: none;
 }
@@ -155,7 +190,12 @@ body:not(.has-pause) #auto_pause {
 
 body.left-handed .remote { right: auto; left: 20px; }
 
+/* Every section of the remote has a fixed height, so changing text never
+   moves anything. */
 .remote-head {
+    height: 48px;
+    flex: none;
+    justify-content: center;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -191,6 +231,7 @@ body.state-ready .led {
 
 /* Slot that holds the mode switch, or the calibration map. */
 .remote-switch {
+    flex: none;
     position: relative;
     width: 190px;
     height: 66px;
@@ -349,6 +390,7 @@ body.state-ready.clicker-mode .bezel { display: none; }
 #trigger_sub { font-size: 12px; line-height: 1.2; text-align: center; }
 
 body.state-connect .trigger,
+body.state-off .trigger,
 body.state-calibrating .trigger,
 body.state-paused .trigger {
     background: var(--on-body);
@@ -367,14 +409,22 @@ body.state-waiting .trigger { opacity: 0.6; }
 /* --- Hint and Pause ----------------------------------------------------- */
 
 .hint {
+    flex: none;
+    width: 100%;
+    height: 70px;              /* four lines */
     margin: 0;
     padding: 0 24px;
-    min-height: 36px;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     text-align: center;
     font-size: 13px;
     line-height: 1.35;
     color: var(--muted);
 }
+
+.hint.long { font-size: 12px; line-height: 1.22; }
 
 .pause {
     width: 150px;
@@ -485,9 +535,17 @@ body.color-open .color-panel { display: block; }
 
 body.left-handed .done-button { align-self: flex-start; }
 
+/* Narrow phones (360px Android and similar): smaller pills so the top row
+   clears the power button. */
+@media (max-width: 370px) {
+    .pill { padding: 0 12px 0 10px; gap: 6px; font-size: 13px; }
+    .pill-row { gap: 6px; }
+}
+
 /* Short phones (iPhone SE and similar): tighter spacing so the remote fits. */
 @media (max-height: 700px) {
     .top-actions { top: max(14px, env(safe-area-inset-top)); }
+    .power { top: calc(max(14px, env(safe-area-inset-top)) + 4px); }
     .remote {
         height: calc(100vh - 146px);
         height: calc(100dvh - 146px);
@@ -495,10 +553,9 @@ body.left-handed .done-button { align-self: flex-start; }
         padding: 30px 0 24px;
     }
     .remote-switch { height: 56px; }
-    .hint { min-height: 0; }
     .color-box { top: calc(max(14px, env(safe-area-inset-top)) + 54px); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .trigger { transition: none; }
+    .trigger, .hand-icon, .power { transition: none; }
 }

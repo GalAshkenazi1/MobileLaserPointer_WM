@@ -12,7 +12,7 @@
  {
   "label": "mark 1",
   "status": "Phone connected (1)",
-  "calib": "Point at marker 2/5 and tap Mark.",
+  "calib": "Point at target 2 of 5, then press Mark.",
   "body": "",
   "markers": "10000",
   "ghosts": "10000",
@@ -29,7 +29,7 @@
  {
   "label": "mark 2",
   "status": "Phone connected (1)",
-  "calib": "Point at marker 3/5 and tap Mark.",
+  "calib": "Point at target 3 of 5, then press Mark.",
   "body": "",
   "markers": "01000",
   "ghosts": "11000",
@@ -46,7 +46,7 @@
  {
   "label": "mark 3",
   "status": "Phone connected (1)",
-  "calib": "Point at marker 4/5 and tap Mark.",
+  "calib": "Point at target 4 of 5, then press Mark.",
   "body": "",
   "markers": "00100",
   "ghosts": "11100",
@@ -63,7 +63,7 @@
  {
   "label": "mark 4",
   "status": "Phone connected (1)",
-  "calib": "Point at marker 5/5 and tap Mark.",
+  "calib": "Point at target 5 of 5, then press Mark.",
   "body": "",
   "markers": "00010",
   "ghosts": "11110",
@@ -80,7 +80,7 @@
  {
   "label": "mark 5",
   "status": "Phone connected (1)",
-  "calib": "Calibrated — 0.4% average error. Hold to laser.",
+  "calib": "Calibrated, average error 0.4%. Hold the centre button to point.",
   "body": "calibrated",
   "markers": "00001",
   "ghosts": "00000",
@@ -97,7 +97,7 @@
  {
   "label": "calibrated",
   "status": "Phone connected (1)",
-  "calib": "Calibrated — 0.4% average error. Hold to laser.",
+  "calib": "Calibrated, average error 0.4%. Hold the centre button to point.",
   "body": "calibrated",
   "markers": "00000",
   "ghosts": "00000",
@@ -124,7 +124,7 @@
  {
   "label": "paused",
   "status": "Phone connected (1)",
-  "calib": "Paused — point at the centre target and tap Resume.",
+  "calib": "Paused. Aim at the centre target, then press Resume.",
   "body": "calibrated paused",
   "markers": "00001",
   "ghosts": "00000",
@@ -161,7 +161,7 @@
  {
   "label": "resumed (yaw drift)",
   "status": "Phone connected (1)",
-  "calib": "Calibrated — 0.4% average error. Hold to laser.",
+  "calib": "Calibrated, average error 0.4%. Hold the centre button to point.",
   "body": "calibrated",
   "markers": "00000",
   "ghosts": "00000",
@@ -223,7 +223,7 @@
  {
   "label": "mark 1",
   "status": "Phone connected (1)",
-  "calib": "Point at marker 2/5 and tap Mark.",
+  "calib": "Point at target 2 of 5, then press Mark.",
   "body": "",
   "markers": "10000",
   "ghosts": "10000",
@@ -240,7 +240,7 @@
  {
   "label": "mark 2",
   "status": "Phone connected (1)",
-  "calib": "Point at marker 3/5 and tap Mark.",
+  "calib": "Point at target 3 of 5, then press Mark.",
   "body": "",
   "markers": "01000",
   "ghosts": "11000",
@@ -257,7 +257,7 @@
  {
   "label": "mark 3",
   "status": "Phone connected (1)",
-  "calib": "Point at marker 4/5 and tap Mark.",
+  "calib": "Point at target 4 of 5, then press Mark.",
   "body": "",
   "markers": "00100",
   "ghosts": "11100",
@@ -274,7 +274,7 @@
  {
   "label": "mark 4",
   "status": "Phone connected (1)",
-  "calib": "Point at marker 5/5 and tap Mark.",
+  "calib": "Point at target 5 of 5, then press Mark.",
   "body": "",
   "markers": "00010",
   "ghosts": "11110",
@@ -291,7 +291,7 @@
  {
   "label": "mark 5",
   "status": "Phone connected (1)",
-  "calib": "Calibrated — 0.4% average error. Hold to laser.",
+  "calib": "Calibrated, average error 0.4%. Hold the centre button to point.",
   "body": "calibrated",
   "markers": "00001",
   "ghosts": "00000",
