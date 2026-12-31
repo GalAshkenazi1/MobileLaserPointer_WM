@@ -2,41 +2,34 @@
 // https://github.com/andersource/andersource.github.io/blob/master/static/lasers-in-space-client.html
 // Laser calibration is layered on top; the orientation math is unchanged.
 
-const WHEEL_SATURATION = 90;
-const WHEEL_LIGHTNESS = 55;
-const INITIAL_HUE = Math.random() * 360;
+const HUE_SATURATION = 90;
+const HUE_LIGHTNESS = 55;
+// The color box offers 12 hues, 30° apart; each phone starts on a random one
+// so several phones are told apart on screen.
+const HUE_STEPS = 12;
+const HUE_NAMES = ['Red', 'Orange', 'Amber', 'Yellow', 'Lime', 'Green',
+    'Teal', 'Cyan', 'Blue', 'Indigo', 'Violet', 'Pink'];
+const INITIAL_HUE = Math.floor(Math.random() * HUE_STEPS) * (360 / HUE_STEPS);
 
 function hueColor(hue) {
-    return 'hsl(' + Math.round(hue) + ', ' + WHEEL_SATURATION + '%, ' + WHEEL_LIGHTNESS + '%)';
+    return 'hsl(' + Math.round(hue) + ', ' + HUE_SATURATION + '%, ' + HUE_LIGHTNESS + '%)';
+}
+
+function hueGlow(hue) {
+    return 'hsla(' + Math.round(hue) + ', ' + HUE_SATURATION + '%, ' + HUE_LIGHTNESS + '%, 0.33)';
 }
 
 function genIdAndColor() {
     return { color: hueColor(INITIAL_HUE) };
 }
 
-function hslToRgb(h, s, l) {
-    function hue2rgb(p, q, t) {
-        if (t < 0) t += 1;
-        if (t > 1) t -= 1;
-        if (t < 1 / 6) return p + (q - p) * 6 * t;
-        if (t < 1 / 2) return q;
-        if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
-        return p;
-    }
-
-    if (s === 0) {
-        var v = Math.round(l * 255);
-        return [v, v, v];
-    }
-
-    var q = l < 0.5 ? l * (1 + s) : l + s - l * s;
-    var p = 2 * l - q;
-    return [
-        Math.round(hue2rgb(p, q, h + 1 / 3) * 255),
-        Math.round(hue2rgb(p, q, h) * 255),
-        Math.round(hue2rgb(p, q, h - 1 / 3) * 255)
-    ];
-}
+// Clicker double-tap on the centre button: a short tap, then a second press
+// within DOUBLE_TAP_MS. The second press holds the left button, so a quick
+// double-tap clicks and double-tap-and-hold drags.
+const DOUBLE_TAP_MS = 300;
+const TAP_MAX_MS = 250;
+// Scroll ring: degrees of thumb travel per scroll line (clockwise = down).
+const RING_DEG_PER_LINE = 15;
 
 // --- Put-down detection ----------------------------------------------------
 // A phone lying on a table is far stiller than any hand can hold it. We pause
@@ -141,28 +134,41 @@ window.onload = function() {
     var noSleep = new NoSleep();
     var peer = new Peer();
     var self_data = genIdAndColor();
-    document.body.setAttribute('style', 'background: ' + self_data.color);
+    var body = document.body;
+    var rootStyle = document.documentElement.style;
 
-    var connectButton = document.getElementById('connect');
-    var changeColorButton = document.getElementById('change_color');
-    var colorWheel = document.getElementById('color_wheel');
-    var colorSwatch = document.getElementById('color_swatch');
-    var colorDone = document.getElementById('color_done');
-    var markButton = document.getElementById('mark_point');
-    var laserButton = document.getElementById('hold_laser');
-    var recalibrateButton = document.getElementById('recalibrate');
-    var pauseButton = document.getElementById('pause');
-    var resumeButton = document.getElementById('resume');
-    var autoPauseButton = document.getElementById('auto_pause');
-    var modeToggleButton = document.getElementById('mode_toggle');
-    var moveButton = document.getElementById('hold_move');
-    var leftButton = document.getElementById('btn_left');
-    var rightButton = document.getElementById('btn_right');
-    var scrollStrip = document.getElementById('scroll_strip');
-    var status = document.getElementById('status');
+    function $(id) { return document.getElementById(id); }
+
+    var handToggle = $('hand_toggle');
+    var handLabel = $('hand_label');
+    var recalibrateButton = $('recalibrate');
+    var changeColorButton = $('change_color');
+    var autoPauseButton = $('auto_pause');
+    var autoLabel = $('auto_label');
+    var modeName = $('mode_name');
+    var substatus = $('substatus');
+    var modeLaserButton = $('mode_laser');
+    var modeClickerButton = $('mode_clicker');
+    var targets = [0, 1, 2, 3, 4].map(function(i) {
+        return document.querySelector('#calib_map .t' + i);
+    });
+    var scrollRing = $('scroll_ring');
+    var leftButton = $('btn_left');
+    var rightButton = $('btn_right');
+    var trigger = $('trigger');
+    var triggerTitle = $('trigger_title');
+    var triggerSub = $('trigger_sub');
+    var status = $('status');
+    var pauseButton = $('pause');
+    var colorScrim = $('color_scrim');
+    var colorDone = $('color_done');
+    var hueGrid = $('hue_grid');
     var hostId = window.location.hash.replace('#hid=', '');
 
     var conn = null;
+    // connecting → connect → waiting → calibrating → ready ⇄ paused
+    var uiState = 'connecting';
+    var calibrationIndex = 0;
     var calibrated = false;
     var paused = false;
     var laserActive = false;
@@ -173,134 +179,154 @@ window.onload = function() {
     var resumeSeq = 0;
     // 'laser' or 'mouse' (clicker), as confirmed by the host.
     var outputMode = 'laser';
-    // Clicker holds: 'move', 'left', 'right'. While any is held the cursor
-    // follows the phone (same heartbeat as the laser).
+    // Clicker holds by name ('move', 'left', 'right') → the element showing
+    // it. While any is held the cursor follows the phone (laser heartbeat).
     var clickerHolds = {};
     var clickerInterval = null;
+    var triggerHold = null;      // which hold the centre button started
+    var triggerDownAt = 0;
+    var lastTapUpAt = -Infinity; // end of the last short move tap
     // Filled from the host's host_info; an older host sends none, so pause
-    // controls stay hidden there.
+    // and clicker controls stay hidden there.
     var hostFeatures = {};
     var putDownDetector = createPutDownDetector(PUTDOWN);
     var autoPause = true;
-    try { autoPause = localStorage.getItem('autoPause') !== 'off'; } catch (e) {}
-
-    if (!hostId) {
-        status.textContent = 'Open this page using the QR code shown on the host.';
-        return;
-    }
+    var leftHanded = false;
+    try {
+        autoPause = localStorage.getItem('autoPause') !== 'off';
+        leftHanded = localStorage.getItem('hand') === 'left';
+    } catch (e) {}
 
     function send(payload) {
         if (conn && conn.open) conn.send(JSON.stringify(payload));
     }
 
-    var selectedHue = INITIAL_HUE;
-    var wheelBase = document.createElement('canvas');
-    wheelBase.width = colorWheel.width;
-    wheelBase.height = colorWheel.height;
-    var baseCtx = wheelBase.getContext('2d');
-    var wheelCtx = colorWheel.getContext('2d');
+    function setStatus(text) {
+        status.textContent = text;
+    }
 
-    function buildWheelBase() {
-        var size = wheelBase.width;
-        var image = baseCtx.createImageData(size, size);
-        var center = size / 2;
-        var radius = center;
+    // --- Screen states ---------------------------------------------------
 
-        for (var y = 0; y < size; y++) {
-            for (var x = 0; x < size; x++) {
-                var dx = x - center;
-                var dy = center - y;
-                var distance = Math.sqrt(dx * dx + dy * dy);
-                var offset = (y * size + x) * 4;
+    var STATES = ['connecting', 'connect', 'waiting', 'calibrating', 'ready', 'paused'];
 
-                if (distance > radius) {
-                    image.data[offset + 3] = 0;
-                    continue;
-                }
-
-                var hue = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360;
-                var rgb = hslToRgb(
-                    hue / 360,
-                    WHEEL_SATURATION / 100,
-                    WHEEL_LIGHTNESS / 100
-                );
-                image.data[offset] = rgb[0];
-                image.data[offset + 1] = rgb[1];
-                image.data[offset + 2] = rgb[2];
-                image.data[offset + 3] = 255;
-            }
+    function defaultHint() {
+        switch (uiState) {
+            case 'connect': return 'Tap Connect, then allow motion access if asked.';
+            case 'waiting': return 'Waiting for the screen to start calibration…';
+            case 'calibrating': return 'Point at the lit target on the screen, then press Mark.';
+            case 'paused': return 'Aim at the centre of the screen, then press Resume.';
+            case 'ready':
+                if (outputMode === 'mouse') return 'Turn the ring to scroll. Tap L or R to click.';
+                return autoPause || !hostFeatures.pause
+                    ? 'Hold the centre button to point.'
+                    : 'Auto-pause is off. Tap Pause before you put the phone down.';
+            default: return 'Connecting to the screen…';
         }
-
-        baseCtx.putImageData(image, 0, 0);
     }
 
-    function drawWheel() {
-        var size = colorWheel.width;
-        wheelCtx.clearRect(0, 0, size, size);
-        wheelCtx.drawImage(wheelBase, 0, 0);
+    function render() {
+        STATES.forEach(function(name) {
+            body.classList.toggle('state-' + name, name === uiState);
+        });
+        var clicker = uiState === 'ready' && outputMode === 'mouse';
+        body.classList.toggle('clicker-mode', clicker);
+        body.classList.toggle('has-pause', !!hostFeatures.pause);
+        body.classList.toggle('has-mouse', !!hostFeatures.mouse);
+        body.classList.toggle('auto-off', !autoPause);
+        body.classList.toggle('left-handed', leftHanded);
 
-        var radians = selectedHue * Math.PI / 180;
-        var distance = size * 0.44;
-        var x = size / 2 + Math.cos(radians) * distance;
-        var y = size / 2 - Math.sin(radians) * distance;
+        var point = 'point ' + (calibrationIndex + 1) + ' of 5';
+        var texts = {
+            connecting: ['Connecting', 'Looking for the screen…', 'Wait', 'connecting…'],
+            connect: ['Ready', 'Connected to the screen', 'Connect', 'tap to start'],
+            waiting: ['Starting', 'Connected to the screen', 'Wait', 'starting…'],
+            calibrating: ['Calibrating', 'Point ' + (calibrationIndex + 1) + ' of 5', 'Mark', point],
+            ready: [clicker ? 'Clicker' : 'Laser', 'Connected to the screen', 'Hold',
+                clicker ? 'double-tap to click' : 'to point'],
+            paused: ['Paused', 'Still connected', 'Resume', 'when aimed']
+        }[uiState];
+        modeName.textContent = texts[0];
+        substatus.textContent = texts[1];
+        triggerTitle.textContent = texts[2];
+        triggerSub.textContent = texts[3];
+        trigger.setAttribute('aria-label', uiState === 'ready'
+            ? (clicker ? 'Hold to move the cursor, double-tap to click' : 'Hold to point')
+            : texts[2] + ', ' + texts[3]);
 
-        wheelCtx.beginPath();
-        wheelCtx.arc(x, y, 9, 0, Math.PI * 2);
-        wheelCtx.lineWidth = 3;
-        wheelCtx.strokeStyle = '#fff';
-        wheelCtx.stroke();
+        targets.forEach(function(target, i) {
+            if (!target) return;
+            target.classList.toggle('done', i < calibrationIndex);
+            target.classList.toggle('current', i === calibrationIndex);
+        });
 
-        wheelCtx.beginPath();
-        wheelCtx.arc(x, y, 4, 0, Math.PI * 2);
-        wheelCtx.fillStyle = '#000';
-        wheelCtx.fill();
+        var shownMode = outputMode === 'mouse' ? 'mouse' : 'laser';
+        modeLaserButton.setAttribute('aria-pressed', String(shownMode === 'laser'));
+        modeClickerButton.setAttribute('aria-pressed', String(shownMode === 'mouse'));
+        pauseButton.textContent = uiState === 'paused' ? 'Recalibrate' : 'Pause';
+
+        autoLabel.textContent = autoPause ? 'Auto-pause on' : 'Auto-pause off';
+        autoPauseButton.setAttribute('aria-pressed', String(autoPause));
+        handLabel.textContent = leftHanded ? 'Use right hand' : 'Use left hand';
+
+        setStatus(defaultHint());
     }
 
-    function setLaserColor(color) {
-        self_data.color = color;
-        document.body.setAttribute('style', 'background: ' + color);
-        colorSwatch.style.background = color;
-        send({type: 'set_color', color: color});
+    function setUiState(name) {
+        uiState = name;
+        render();
+    }
+
+    if (!hostId) {
+        render();
+        setStatus('Open this page using the QR code shown on the screen.');
+        return;
+    }
+
+    // --- Laser color -----------------------------------------------------
+
+    var selectedHue = INITIAL_HUE;
+    var hueButtons = [];
+
+    function applyColor() {
+        rootStyle.setProperty('--laser', hueColor(selectedHue));
+        rootStyle.setProperty('--laser-glow', hueGlow(selectedHue));
+        hueButtons.forEach(function(button) {
+            var selected = Number(button.getAttribute('data-hue')) === selectedHue;
+            button.classList.toggle('selected', selected);
+            button.setAttribute('aria-pressed', String(selected));
+        });
     }
 
     function selectHue(hue) {
-        selectedHue = (hue + 360) % 360;
-        setLaserColor(hueColor(selectedHue));
-        drawWheel();
+        selectedHue = hue;
+        self_data.color = hueColor(hue);
+        applyColor();
+        send({type: 'set_color', color: self_data.color});
     }
 
-    function pickHueFromEvent(event) {
-        var rect = colorWheel.getBoundingClientRect();
-        var x = event.clientX - rect.left - rect.width / 2;
-        var y = rect.height / 2 - (event.clientY - rect.top);
+    HUE_NAMES.forEach(function(name, i) {
+        var hue = i * (360 / HUE_STEPS);
+        var button = document.createElement('button');
+        button.className = 'hue';
+        button.setAttribute('data-hue', String(hue));
+        button.setAttribute('aria-label', name + ' laser');
+        button.style.background = hueColor(hue);
+        button.addEventListener('click', function() { selectHue(hue); });
+        hueGrid.appendChild(button);
+        hueButtons.push(button);
+    });
+    applyColor();
 
-        if (Math.sqrt(x * x + y * y) > rect.width / 2 * 1.15) return;
-        selectHue(Math.atan2(y, x) * 180 / Math.PI);
+    function setColorOpen(open) {
+        body.classList.toggle('color-open', open);
+        changeColorButton.setAttribute('aria-expanded', String(open));
     }
 
-    colorWheel.addEventListener('pointerdown', function(event) {
-        event.preventDefault();
-        pickHueFromEvent(event);
-    });
+    changeColorButton.addEventListener('click', function() { setColorOpen(true); });
+    colorDone.addEventListener('click', function() { setColorOpen(false); });
+    colorScrim.addEventListener('click', function() { setColorOpen(false); });
 
-    colorWheel.addEventListener('pointermove', function(event) {
-        if (!event.buttons) return;
-        event.preventDefault();
-        pickHueFromEvent(event);
-    });
-
-    changeColorButton.addEventListener('click', function() {
-        document.body.classList.add('wheel-open');
-        drawWheel();
-    });
-
-    colorDone.addEventListener('click', function() {
-        document.body.classList.remove('wheel-open');
-    });
-
-    buildWheelBase();
-    colorSwatch.style.background = self_data.color;
-    drawWheel();
+    // --- Orientation stream ----------------------------------------------
 
     function startOrientationStream() {
         // t1 is intentionally fixed, exactly as in the reference implementation.
@@ -319,6 +345,8 @@ window.onload = function() {
         }, true);
     }
 
+    // --- Laser and clicker holds -----------------------------------------
+
     function stopLaser() {
         if (!laserActive) return;
         laserActive = false;
@@ -326,14 +354,14 @@ window.onload = function() {
             clearInterval(laserInterval);
             laserInterval = null;
         }
-        laserButton.classList.remove('active');
+        trigger.classList.remove('active');
         send({type: 'laser_off'});
     }
 
     function startLaser() {
         if (!calibrated || paused || laserActive) return;
         laserActive = true;
-        laserButton.classList.add('active');
+        trigger.classList.add('active');
         send({type: 'laser_on'});
         // Heartbeat so the host can stop the laser if this tab sleeps or dies.
         laserInterval = setInterval(function() {
@@ -346,9 +374,9 @@ window.onload = function() {
     }
 
     function clickerHoldStart(name, element) {
-        if (!calibrated || paused || outputMode !== 'mouse' || clickerHolds[name]) return;
+        if (!calibrated || paused || outputMode !== 'mouse' || clickerHolds[name]) return false;
         var wasHolding = clickerHolding();
-        clickerHolds[name] = true;
+        clickerHolds[name] = element;
         element.classList.add('active');
         // Heartbeat first, so the host is already following when a button
         // press arrives.
@@ -357,12 +385,17 @@ window.onload = function() {
             clickerInterval = setInterval(function() { send({type: 'laser_on'}); }, 200);
         }
         if (name !== 'move') send({type: 'btn', button: name, down: true});
+        return true;
     }
 
-    function clickerHoldEnd(name, element) {
-        if (!clickerHolds[name]) return;
+    function clickerHoldEnd(name) {
+        var element = clickerHolds[name];
+        if (!element) return;
         delete clickerHolds[name];
-        element.classList.remove('active');
+        var stillShown = Object.keys(clickerHolds).some(function(other) {
+            return clickerHolds[other] === element;
+        });
+        if (!stillShown) element.classList.remove('active');
         if (name !== 'move') send({type: 'btn', button: name, down: false});
         if (!clickerHolding()) {
             if (clickerInterval) {
@@ -374,9 +407,10 @@ window.onload = function() {
     }
 
     function releaseClicker() {
-        clickerHoldEnd('left', leftButton);
-        clickerHoldEnd('right', rightButton);
-        clickerHoldEnd('move', moveButton);
+        clickerHoldEnd('left');
+        clickerHoldEnd('right');
+        clickerHoldEnd('move');
+        triggerHold = null;
     }
 
     // Everything that makes the host point or press: laser and clicker.
@@ -385,63 +419,28 @@ window.onload = function() {
         releaseClicker();
     }
 
-    function show(button, visible) {
-        button.style.display = visible ? 'block' : 'none';
-    }
+    // --- State transitions -----------------------------------------------
 
-    function enterCalibrationUi() {
+    function enterCalibrationUi(index) {
         calibrated = false;
         paused = false;
+        calibrationIndex = index || 0;
         cancelAckRetry();
         stopPointing();
-        document.body.classList.remove('clicker-mode');
-        show(laserButton, false);
-        show(modeToggleButton, false);
-        show(recalibrateButton, false);
-        show(pauseButton, false);
-        show(resumeButton, false);
-        show(autoPauseButton, false);
-        show(markButton, true);
-        markButton.textContent = 'Mark point 1/5';
+        setUiState('calibrating');
     }
 
     function enterReadyUi() {
         calibrated = true;
         paused = false;
         stopPointing();
-        var clicker = outputMode === 'mouse';
-        document.body.classList.toggle('clicker-mode', clicker);
-        show(markButton, false);
-        show(resumeButton, false);
-        show(laserButton, !clicker);
-        show(changeColorButton, !clicker);
-        show(modeToggleButton, !!hostFeatures.mouse);
-        modeToggleButton.textContent = clicker ? 'Switch to laser' : 'Switch to clicker';
-        show(recalibrateButton, true);
-        show(pauseButton, !!hostFeatures.pause);
-        show(autoPauseButton, !!hostFeatures.pause);
-        status.textContent = clicker
-            ? 'Clicker: hold Move (or Left/Right) to steer the cursor.'
-            : 'Calibrated. Hold for laser.';
+        setUiState('ready');
     }
 
     function enterPausedUi() {
         paused = true;
         stopPointing();
-        document.body.classList.remove('clicker-mode');
-        show(laserButton, false);
-        show(modeToggleButton, false);
-        show(pauseButton, false);
-        show(markButton, false);
-        show(resumeButton, true);
-        show(recalibrateButton, true);
-        show(autoPauseButton, true);
-        status.textContent = 'Paused. Pick the phone up, point at the centre target, tap Resume.';
-    }
-
-    function renderAutoPause() {
-        autoPauseButton.textContent = 'Auto-pause: ' + (autoPause ? 'on' : 'off');
-        autoPauseButton.classList.toggle('off', !autoPause);
+        setUiState('paused');
     }
 
     // Send `payload` and resend until the host replies with `ackType`, like
@@ -474,19 +473,19 @@ window.onload = function() {
         if (!calibrated || paused || !hostFeatures.pause) return;
         enterPausedUi();
         if (reason === 'auto') {
-            status.textContent = 'Put-down detected — paused. Point at the centre target, tap Resume.';
+            setStatus('You put the phone down, so it paused. Aim at the centre, then press Resume.');
         }
         sendUntilAck({type: 'pause'}, 'paused');
     }
 
     function resume() {
         if (!paused) return;
-        status.textContent = 'Resuming…';
+        setStatus('Resuming…');
         // The id lets the host apply each tap once: a delayed resend must
         // not re-anchor to wherever the phone points by then.
         resumeSeq++;
         sendUntilAck({type: 'resume_mark', id: resumeSeq}, 'resumed', function() {
-            status.textContent = 'Host did not respond. Tap Resume again.';
+            setStatus('The screen did not respond. Press Resume again.');
         });
     }
 
@@ -529,16 +528,16 @@ window.onload = function() {
             hostFeatures = (data.features && typeof data.features === 'object') ? data.features : {};
             if (!hostFeatures.mouse) outputMode = 'laser';
             if (calibrated && !paused) enterReadyUi();
+            else render();
         } else if (data.type === 'mode') {
             outputMode = data.mode === 'mouse' ? 'mouse' : 'laser';
             if (calibrated && !paused) enterReadyUi();
-            if (data.message) status.textContent = data.message;
+            if (data.message) setStatus(data.message);
         } else if (data.type === 'paused') {
             // Host confirmed; UI is already in the paused state.
         } else if (data.type === 'resumed') {
             putDownDetector.reset(performance.now());
             enterReadyUi();
-            status.textContent = 'Resumed. Hold for laser.';
         } else if (data.type === 'calibration_point') {
             // Host is driving calibration now; stop the resend safety net.
             awaitingRecalibAck = false;
@@ -546,9 +545,7 @@ window.onload = function() {
                 clearInterval(recalibRetry);
                 recalibRetry = null;
             }
-            enterCalibrationUi();
-            markButton.textContent = 'Mark point ' + (data.index + 1) + '/5';
-            status.textContent = 'Point at marker ' + (data.index + 1) + '/5, then tap Mark.';
+            enterCalibrationUi(data.index);
         } else if (data.type === 'calibration_done') {
             putDownDetector.reset(performance.now());
             enterReadyUi();
@@ -556,11 +553,6 @@ window.onload = function() {
             stopLaser();
         }
     }
-
-    markButton.addEventListener('click', function() {
-        if (calibrated) return;
-        send({type: 'calibration_mark'});
-    });
 
     function requestRecalibration() {
         awaitingRecalibAck = true;
@@ -580,100 +572,162 @@ window.onload = function() {
             if (++attempts > 8) {
                 clearInterval(recalibRetry);
                 recalibRetry = null;
-                status.textContent = 'Host did not respond. Reconnect and try again.';
+                setStatus('The screen did not respond. Reconnect and try again.');
                 return;
             }
             send({type: 'recalibrate'});
         }, 600);
     }
 
-    recalibrateButton.addEventListener('click', function() {
+    function recalibrate() {
         stopPointing();
-        enterCalibrationUi();
-        status.textContent = 'Recalibrating — point at marker 1/5.';
+        setColorOpen(false);
+        enterCalibrationUi(0);
         requestRecalibration();
-    });
+    }
 
-    modeToggleButton.addEventListener('click', function() {
-        var target = outputMode === 'mouse' ? 'laser' : 'mouse';
+    function requestMode(target) {
+        if (!hostFeatures.mouse || uiState !== 'ready' || target === outputMode) return;
         stopPointing();
-        status.textContent = target === 'mouse' ? 'Switching to clicker…' : 'Switching to laser…';
+        setStatus(target === 'mouse' ? 'Switching to clicker…' : 'Switching to laser…');
         sendUntilAck({type: 'mode', mode: target}, 'mode', function() {
-            status.textContent = 'Host did not respond. Try again.';
+            setStatus('The screen did not respond. Try again.');
         });
+    }
+
+    // --- Controls --------------------------------------------------------
+
+    function capture(element, event) {
+        if (element.setPointerCapture && event.pointerId !== undefined) {
+            try { element.setPointerCapture(event.pointerId); } catch (e) {}
+        }
+    }
+
+    // The centre button does one job per state: Connect, Mark, Resume, or
+    // (when ready) hold to point / move, double-tap to click.
+    trigger.addEventListener('pointerdown', function(event) {
+        if (uiState !== 'ready') return;
+        event.preventDefault();
+        capture(trigger, event);
+        if (outputMode !== 'mouse') {
+            startLaser();
+            return;
+        }
+        var now = performance.now();
+        var second = now - lastTapUpAt <= DOUBLE_TAP_MS;
+        lastTapUpAt = -Infinity;
+        triggerDownAt = now;
+        triggerHold = second ? 'left' : 'move';
+        if (!clickerHoldStart(triggerHold, trigger)) triggerHold = null;
     });
 
-    // Hold buttons capture their pointer, so a thumb drifting off the
-    // button mid-drag does not release it; only lifting the finger does.
-    [['move', moveButton], ['left', leftButton], ['right', rightButton]].forEach(function(entry) {
+    function triggerUp() {
+        if (outputMode !== 'mouse' || uiState !== 'ready') {
+            stopLaser();
+            return;
+        }
+        if (!triggerHold) return;
+        var hold = triggerHold;
+        triggerHold = null;
+        clickerHoldEnd(hold);
+        var now = performance.now();
+        if (hold === 'move' && now - triggerDownAt <= TAP_MAX_MS) lastTapUpAt = now;
+    }
+
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function(eventName) {
+        trigger.addEventListener(eventName, triggerUp);
+    });
+
+    trigger.addEventListener('click', function() {
+        if (uiState === 'connect') startSession();
+        else if (uiState === 'calibrating') send({type: 'calibration_mark'});
+        else if (uiState === 'paused') resume();
+    });
+
+    // L and R on the ring: hold to press (and drag); the cursor follows
+    // while they are held.
+    [['left', leftButton], ['right', rightButton]].forEach(function(entry) {
         var name = entry[0], element = entry[1];
         element.addEventListener('pointerdown', function(event) {
             event.preventDefault();
-            if (element.setPointerCapture && event.pointerId !== undefined) {
-                try { element.setPointerCapture(event.pointerId); } catch (e) {}
-            }
+            capture(element, event);
             clickerHoldStart(name, element);
         });
         ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function(eventName) {
-            element.addEventListener(eventName, function() { clickerHoldEnd(name, element); });
+            element.addEventListener(eventName, function() {
+                if (clickerHolds[name] === element) clickerHoldEnd(name);
+            });
         });
+    });
+
+    [trigger, leftButton, rightButton, scrollRing].forEach(function(element) {
         element.addEventListener('contextmenu', function(event) { event.preventDefault(); });
     });
 
-    // Scroll strip: drag up to scroll the content down (like a touchscreen).
-    var SCROLL_PX_PER_LINE = 24;
-    var scrollLastY = null;
-    var scrollCarry = 0;
-    scrollStrip.addEventListener('pointerdown', function(event) {
+    // Scroll ring: thumb travel around the ring, clockwise scrolls down.
+    var ringLastAngle = null;
+    var ringCarry = 0;
+
+    function ringAngle(event) {
+        var rect = scrollRing.getBoundingClientRect();
+        var dx = event.clientX - (rect.left + rect.width / 2);
+        var dy = event.clientY - (rect.top + rect.height / 2);
+        return Math.atan2(dy, dx) * 180 / Math.PI;
+    }
+
+    scrollRing.addEventListener('pointerdown', function(event) {
         event.preventDefault();
-        if (scrollStrip.setPointerCapture && event.pointerId !== undefined) {
-            try { scrollStrip.setPointerCapture(event.pointerId); } catch (e) {}
-        }
-        scrollLastY = event.clientY;
-        scrollCarry = 0;
-        scrollStrip.classList.add('active');
+        capture(scrollRing, event);
+        ringLastAngle = ringAngle(event);
+        ringCarry = 0;
+        scrollRing.classList.add('active');
     });
-    scrollStrip.addEventListener('pointermove', function(event) {
-        if (scrollLastY === null || outputMode !== 'mouse' || paused) return;
-        scrollCarry += scrollLastY - event.clientY;
-        scrollLastY = event.clientY;
-        var lines = scrollCarry > 0
-            ? Math.floor(scrollCarry / SCROLL_PX_PER_LINE)
-            : Math.ceil(scrollCarry / SCROLL_PX_PER_LINE);
+
+    scrollRing.addEventListener('pointermove', function(event) {
+        if (ringLastAngle === null || outputMode !== 'mouse' || paused) return;
+        var angle = ringAngle(event);
+        var delta = angle - ringLastAngle;
+        if (delta > 180) delta -= 360;
+        if (delta < -180) delta += 360;
+        ringLastAngle = angle;
+        ringCarry += delta;
+        var lines = ringCarry > 0
+            ? Math.floor(ringCarry / RING_DEG_PER_LINE)
+            : Math.ceil(ringCarry / RING_DEG_PER_LINE);
         if (lines) {
-            scrollCarry -= lines * SCROLL_PX_PER_LINE;
+            ringCarry -= lines * RING_DEG_PER_LINE;
             send({type: 'scroll', lines: lines});
         }
     });
+
     ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function(eventName) {
-        scrollStrip.addEventListener(eventName, function() {
-            scrollLastY = null;
-            scrollStrip.classList.remove('active');
+        scrollRing.addEventListener(eventName, function() {
+            ringLastAngle = null;
+            scrollRing.classList.remove('active');
         });
     });
 
-    pauseButton.addEventListener('click', function() { pause('button'); });
-    resumeButton.addEventListener('click', resume);
+    modeLaserButton.addEventListener('click', function() { requestMode('laser'); });
+    modeClickerButton.addEventListener('click', function() { requestMode('mouse'); });
+
+    pauseButton.addEventListener('click', function() {
+        if (uiState === 'paused') recalibrate();
+        else pause('button');
+    });
+
+    recalibrateButton.addEventListener('click', recalibrate);
 
     autoPauseButton.addEventListener('click', function() {
         autoPause = !autoPause;
         try { localStorage.setItem('autoPause', autoPause ? 'on' : 'off'); } catch (e) {}
         putDownDetector.reset(performance.now());
-        renderAutoPause();
-    });
-    renderAutoPause();
-
-    laserButton.addEventListener('pointerdown', function(event) {
-        event.preventDefault();
-        startLaser();
+        render();
     });
 
-    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function(eventName) {
-        laserButton.addEventListener(eventName, stopLaser);
-    });
-
-    laserButton.addEventListener('contextmenu', function(event) {
-        event.preventDefault();
+    handToggle.addEventListener('click', function() {
+        leftHanded = !leftHanded;
+        try { localStorage.setItem('hand', leftHanded ? 'left' : 'right'); } catch (e) {}
+        render();
     });
 
     window.addEventListener('blur', stopPointing);
@@ -682,58 +736,56 @@ window.onload = function() {
         if (document.hidden) stopPointing();
     });
 
+    // --- Connection ------------------------------------------------------
+
+    function startSession() {
+        noSleep.enable().catch(function() {});
+        send(self_data);
+        setUiState('waiting');
+
+        if ( typeof( DeviceOrientationEvent ) !== "undefined"
+            && typeof( DeviceOrientationEvent.requestPermission ) === "function" ) {
+            DeviceOrientationEvent.requestPermission().then(response => {
+                if (response == 'granted') {
+                    startOrientationStream();
+                    startMotionStream();
+                } else {
+                    setStatus('Motion access was denied. Allow it in the browser settings, then reload.');
+                }
+            }).catch(function(err) {
+                setStatus('Could not get motion access. Reload and try again.');
+                console.error(err);
+            });
+        } else {
+            startOrientationStream();
+            startMotionStream();
+        }
+    }
+
+    render();
+
     peer.on('open', function(id) {
-        status.textContent = 'Connecting to host…';
         conn = peer.connect(hostId);
 
         conn.on('open', function() {
-            status.textContent = 'Connected. Tap Connect to begin.';
-            connectButton.style.display = 'block';
-            changeColorButton.style.display = 'block';
-
-            connectButton.addEventListener('click', function() {
-                noSleep.enable().catch(function() {});
-
-                connectButton.style.display = 'none';
-                send(self_data);
-
-                if ( typeof( DeviceOrientationEvent ) !== "undefined"
-                    && typeof( DeviceOrientationEvent.requestPermission ) === "function" ) {
-                    DeviceOrientationEvent.requestPermission().then(response => {
-                        if (response == 'granted') {
-                            startOrientationStream();
-                            startMotionStream();
-                            status.textContent = 'Orientation active. Waiting for calibration…';
-                        } else {
-                            status.textContent = 'Orientation permission denied.';
-                        }
-                    }).catch(function(err) {
-                        status.textContent = 'Could not get orientation permission.';
-                        console.error(err);
-                    });
-                } else {
-                    startOrientationStream();
-                    startMotionStream();
-                    status.textContent = 'Orientation active. Waiting for calibration…';
-                }
-            });
+            setUiState('connect');
         });
 
         conn.on('data', handleHostData);
 
         conn.on('close', function() {
             stopPointing();
-            status.textContent = 'Disconnected from host.';
+            setStatus('Disconnected from the screen. Scan the QR code again.');
         });
 
         conn.on('error', function(err) {
-            status.textContent = 'Connection error: ' + err.type;
+            setStatus('Connection error: ' + err.type);
             console.error(err);
         });
     });
 
     peer.on('error', function(err) {
-        status.textContent = 'PeerJS error: ' + err.type;
+        setStatus('Connection error: ' + err.type + '. Scan the QR code again.');
         console.error(err);
     });
 }

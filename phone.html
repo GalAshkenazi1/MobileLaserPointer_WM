@@ -2,37 +2,85 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
     <title>Phone Laser Pointer — controller</title>
     <link rel="stylesheet" href="phone.css">
 </head>
-<body>
-    <div class="buttons">
-        <button id="connect">Connect</button>
-        <button id="change_color">Change laser color</button>
-        <button id="mark_point">Mark point 1/5</button>
-        <button id="hold_laser">Hold for laser</button>
-        <div id="clicker">
-            <button id="hold_move">Hold to move</button>
-            <div class="clicker-row">
-                <button id="btn_left">Left</button>
-                <div id="scroll_strip" aria-label="Scroll: drag up or down"><span>⇕</span></div>
-                <button id="btn_right">Right</button>
+<body class="state-connecting">
+    <header class="top-actions">
+        <div class="pill-row">
+            <button id="hand_toggle" class="pill">
+                <svg class="hand-icon" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-4 0v5"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-6-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>
+                <span id="hand_label">Use left hand</span>
+            </button>
+            <button id="recalibrate" class="pill">
+                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5"/><path d="M15 4h5v5"/><path d="M20 15v5h-5"/><path d="M9 20H4v-5"/><circle cx="12" cy="12" r="2.5"/></svg>
+                Recalibrate
+            </button>
+        </div>
+        <div class="pill-row">
+            <button id="change_color" class="pill" aria-expanded="false" aria-controls="color_panel">
+                <span id="color_dot" class="color-dot" aria-hidden="true"></span>
+                Color
+            </button>
+            <button id="auto_pause" class="pill" aria-pressed="true">
+                <span class="auto-dot" aria-hidden="true"></span>
+                <span id="auto_label">Auto-pause on</span>
+            </button>
+        </div>
+    </header>
+
+    <main id="remote" class="remote">
+        <div class="remote-head">
+            <div class="mode-line">
+                <span id="led" class="led" aria-hidden="true"></span>
+                <span id="mode_name">Connecting</span>
+            </div>
+            <span id="substatus">Loading…</span>
+        </div>
+
+        <div class="remote-switch">
+            <div id="mode_switch" class="mode-switch">
+                <button id="mode_laser" aria-pressed="true">Laser</button>
+                <button id="mode_clicker" aria-pressed="false">Clicker</button>
+            </div>
+            <div id="calib_map" class="calib-map" aria-hidden="true">
+                <span class="target t0"></span><span class="target t1"></span><span class="target t2"></span><span class="target t3"></span><span class="target t4"></span>
             </div>
         </div>
-        <button id="resume">Resume<span class="sub">Point at the centre target, then tap</span></button>
-        <button id="pause">Pause (put phone down)</button>
-        <button id="auto_pause">Auto-pause: on</button>
-        <button id="mode_toggle">Switch to clicker</button>
-        <button id="recalibrate">Recalibrate</button>
 
-        <div id="color_wheel_panel">
-            <canvas id="color_wheel" width="240" height="240"></canvas>
-            <div id="color_swatch"></div>
-            <button id="color_done">Done</button>
+        <div class="dial">
+            <button id="scroll_ring" class="scroll-ring" aria-label="Scroll wheel: drag around the ring"></button>
+            <div class="bezel" aria-hidden="true"></div>
+            <div class="dial-gap" aria-hidden="true"></div>
+            <svg class="chevron up" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 15l6-6 6 6"/></svg>
+            <svg class="chevron down" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>
+            <button id="btn_left" class="ring-key left" aria-label="Left click">L</button>
+            <button id="btn_right" class="ring-key right" aria-label="Right click">R</button>
+            <button id="trigger" class="trigger">
+                <span id="trigger_title">Wait</span>
+                <span id="trigger_sub">starting…</span>
+            </button>
         </div>
 
-        <p id="status">Loading…</p>
+        <p id="status" class="hint" role="status">Loading…</p>
+
+        <button id="pause" class="pause">Pause</button>
+    </main>
+
+    <div id="color_panel" class="color-panel" role="dialog" aria-label="Laser color">
+        <button id="color_scrim" class="scrim" aria-label="Close color picker"></button>
+        <div class="color-box">
+            <div class="color-head">
+                <span id="color_preview" class="color-preview" aria-hidden="true"></span>
+                <div>
+                    <span class="color-title">Laser color</span>
+                    <span class="color-note">The phone and the dot on screen change together.</span>
+                </div>
+            </div>
+            <div id="hue_grid" class="hue-grid"></div>
+            <button id="color_done" class="done-button">Done</button>
+        </div>
     </div>
 
     <script src="vendor/peerjs.min.js"></script>

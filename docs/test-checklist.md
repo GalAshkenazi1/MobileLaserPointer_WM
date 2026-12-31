@@ -35,16 +35,28 @@ If auto-pause misfires or misses, the thresholds are in `PUTDOWN` at the top of 
 
 macOS: the first switch to Clicker opens the Accessibility prompt. Grant it to the terminal app, then switch again.
 
-- [ ] **Switch to clicker** only appears in the launcher, not in the browser host (`index.html`).
-- [ ] Hold Move: the cursor goes where the laser would. Release: it stays.
-- [ ] Left tap = click; double tap = double-click (e.g. open a file or select a word).
-- [ ] Right tap opens a context menu.
-- [ ] Press Left, move the phone, release: drags (e.g. a window or a text selection).
-- [ ] The ⇕ strip scrolls; drag up scrolls the content down.
+- [ ] The **Laser / Clicker** switch only appears in the launcher, not in the browser host (`index.html`).
+- [ ] Hold the centre button: the cursor goes where the laser would. Release: it stays.
+- [ ] Double-tap the centre button = click. Double-tap and hold, move the phone, release: drags.
+- [ ] L tap = click; L tapped twice = double-click (e.g. open a file or select a word).
+- [ ] R tap opens a context menu.
+- [ ] Turning a thumb around the ring scrolls; clockwise scrolls down.
 - [ ] Small targets (e.g. toolbar icons) can be hit; the cursor doesn't jump on tap.
 - [ ] Lock the phone or switch apps while holding Left: the button releases.
 - [ ] Pause and Resume work in clicker mode.
-- [ ] **Switch to laser** brings the laser spot back.
+- [ ] Switching back to **Laser** brings the laser spot back.
 - [ ] Windows: clicks work in normal apps. Admin apps are expected to ignore them.
 
 Smoothing feel: if it's too laggy or too jittery, try `?mouse_smoothing=0` on the host URL for comparison, and report which feels better.
+
+## 4. Phone remote UI (real phone)
+
+- [ ] The remote sits under the right thumb; everything on it is reachable one-handed.
+- [ ] **Use left hand** mirrors the layout, and it is still mirrored after reloading the page.
+- [ ] **Color** opens the box; a tapped hue shows at once in the Color dot, the remote and the dot on screen. Done and tapping outside close it.
+- [ ] Calibration: the map on the remote lights the same target as the screen.
+- [ ] Double-tapping the centre button never zooms the page.
+- [ ] Holding a button never opens the text-selection or copy menu.
+- [ ] Auto-pause off: the Pause button turns light and the hint reminds you to pause by hand.
+- [ ] Small phone (e.g. iPhone SE): nothing overlaps or is cut off.
+

@@ -1,3 +1,38 @@
+/* Phone controller: a "remote" held in one hand. The remote hugs the thumb
+   side (right by default, mirrored with body.left-handed); rarely used
+   actions sit at the top. Visibility is driven by body classes:
+   state-<connecting|connect|waiting|calibrating|ready|paused>, plus
+   clicker-mode, left-handed, auto-off, color-open, has-pause, has-mouse. */
+
+@font-face {
+    font-family: "Atkinson Hyperlegible";
+    font-weight: 400;
+    font-display: swap;
+    src: url("vendor/fonts/atkinson-hyperlegible-400.woff2") format("woff2");
+}
+
+@font-face {
+    font-family: "Atkinson Hyperlegible";
+    font-weight: 700;
+    font-display: swap;
+    src: url("vendor/fonts/atkinson-hyperlegible-700.woff2") format("woff2");
+}
+
+:root {
+    --ground: #D9DCDF;
+    --ink: #24272A;
+    --pill: #EEF0F2;
+    --body: #33373B;
+    --body-deep: #25282B;
+    --body-key: #464B50;
+    --bezel: #3D4246;
+    --trigger: #565C62;
+    --on-body: #E9EBED;
+    --muted: #AEB4BA;
+    --laser: #E42525;
+    --laser-glow: rgba(228, 37, 37, 0.33);
+}
+
 * { box-sizing: border-box; }
 
 html, body {
@@ -7,224 +42,463 @@ html, body {
 }
 
 body {
-    color: #10141c;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    position: relative;
+    background: var(--ground);
+    color: var(--ink);
+    font-family: "Atkinson Hyperlegible", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     -webkit-tap-highlight-color: transparent;
-}
-
-.buttons {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: min(90vw, 380px);
-    transform: translate(-50%, -50%);
-    text-align: center;
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
 }
 
 button {
-    display: none;
-    width: 100%;
-    margin: 12px 0;
-    padding: 22px 20px;
-    outline: none;
-    background: white;
-    border: 3px solid rgba(0, 0, 0, 0.18);
-    border-radius: 50px;
-    color: #10141c;
     font: inherit;
-    font-size: 1.5rem;
-    font-weight: 600;
+    color: inherit;
+    border: 0;
+    margin: 0;
     cursor: pointer;
-    touch-action: none;
-    user-select: none;
-    -webkit-user-select: none;
+    touch-action: manipulation;
 }
 
-button:active {
-    transform: scale(0.98);
+button:focus-visible {
+    outline: 3px solid #2F6FE4;
+    outline-offset: 3px;
 }
 
-#change_color {
-    padding: 14px 18px;
-    font-size: 1rem;
-    border-width: 2px;
-    border-color: rgba(0, 0, 0, 0.35);
-}
+/* --- Top actions -------------------------------------------------------- */
 
-#color_wheel_panel {
-    display: none;
+.top-actions {
     position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    padding: 16px;
-    border-radius: 18px;
-    background: rgba(0, 0, 0, 0.35);
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+    top: max(24px, env(safe-area-inset-top));
+    left: 24px;
+    right: 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
 }
 
-body.wheel-open #color_wheel_panel {
-    display: block;
-}
-
-body.wheel-open .buttons > button {
-    display: none !important;
-}
-
-#color_wheel {
-    display: block;
-    width: 240px;
-    height: 240px;
-    touch-action: none;
-}
-
-#color_swatch {
-    height: 22px;
-    margin-top: 10px;
-    border: 2px solid rgba(255, 255, 255, 0.7);
-    border-radius: 11px;
-}
-
-#color_done {
-    padding: 10px 16px;
-    font-size: 0.9rem;
-}
-
-body.wheel-open #color_done {
-    display: block;
-}
-
-#hold_laser {
-    border-color: rgba(0, 0, 0, 0.45);
-}
-
-#hold_laser.active {
-    background: #10141c;
-    color: white;
-    border-color: white;
-}
-
-#recalibrate,
-#pause,
-#auto_pause,
-#mode_toggle {
-    padding: 14px 18px;
-    font-size: 1rem;
-    border-width: 2px;
-    border-color: rgba(0, 0, 0, 0.35);
-}
-
-#auto_pause {
-    padding: 10px 16px;
-    font-size: 0.9rem;
-}
-
-#auto_pause.off {
-    opacity: 0.6;
-}
-
-#resume {
-    padding: 34px 20px;
-    font-size: 1.8rem;
-    border-color: rgba(0, 0, 0, 0.45);
-}
-
-#resume .sub {
-    display: block;
-    margin-top: 6px;
-    font-size: 0.95rem;
-    font-weight: 500;
-    color: rgba(16, 20, 28, 0.7);
-}
-
-#status {
-    margin-top: 20px;
-    font-size: 0.95rem;
-    font-weight: 500;
-    color: rgba(0, 0, 0, 0.65);
-    text-shadow: 0 1px 2px rgba(255, 255, 255, 0.35);
-}
-
-/* Clicker (mouse) mode */
-#clicker {
-    display: none;
-}
-
-body.clicker-mode #clicker {
-    display: block;
-}
-
-#clicker button {
-    display: block;
-}
-
-#hold_move {
-    border-color: rgba(0, 0, 0, 0.45);
-}
-
-.clicker-row {
+.pill-row {
     display: flex;
     gap: 10px;
-    align-items: stretch;
 }
 
-#btn_left,
-#btn_right {
-    flex: 1;
-    margin: 0;
-    padding: 40px 10px;
-    border-radius: 24px;
+body.left-handed .top-actions { align-items: flex-end; }
+body.left-handed .pill-row { flex-direction: row-reverse; }
+
+.pill {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 44px;
+    padding: 0 18px 0 13px;
+    border-radius: 22px;
+    background: var(--pill);
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 700;
+    white-space: nowrap;
 }
 
-#scroll_strip {
-    width: 64px;
-    border: 3px dashed rgba(0, 0, 0, 0.3);
-    border-radius: 24px;
-    background: rgba(255, 255, 255, 0.45);
+.pill:active { transform: scale(0.97); }
+
+/* The icon shows the hand you would switch to. */
+.hand-icon { transform: scaleX(-1); }
+body.left-handed .hand-icon { transform: none; }
+
+.color-dot {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--laser);
+}
+
+.auto-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    border: 2px solid #5C6268;
+    background: #2E9E5B;
+}
+
+body.auto-off .auto-dot { background: transparent; }
+
+/* Hidden until they mean something. */
+body.state-connecting #recalibrate,
+body.state-connect #recalibrate,
+body.state-waiting #recalibrate,
+body:not(.has-pause) #auto_pause {
+    display: none;
+}
+
+/* --- Remote body -------------------------------------------------------- */
+
+.remote {
+    position: absolute;
+    right: 20px;
+    bottom: max(20px, env(safe-area-inset-bottom));
+    width: 250px;
+    height: min(600px, calc(100vh - 190px));
+    height: min(600px, calc(100dvh - 190px));
+    min-height: 470px;
+    padding: 44px 0 40px;
+    border-radius: 125px;
+    background: var(--body);
+    color: var(--on-body);
+    box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.08), 0 18px 40px rgba(36, 39, 42, 0.22);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+}
+
+body.left-handed .remote { right: auto; left: 20px; }
+
+.remote-head {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    text-align: center;
+}
+
+.mode-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 20px;
+    font-weight: 700;
+}
+
+.led {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #8A9096;
+}
+
+body.state-calibrating .led,
+body.state-ready .led {
+    background: var(--laser);
+    box-shadow: 0 0 10px var(--laser);
+}
+
+#substatus {
+    font-size: 13px;
+    color: var(--muted);
+}
+
+/* Slot that holds the mode switch, or the calibration map. */
+.remote-switch {
+    position: relative;
+    width: 190px;
+    height: 66px;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 1.6rem;
-    touch-action: none;
-    user-select: none;
-    -webkit-user-select: none;
 }
 
-#hold_move.active,
-#btn_left.active,
-#btn_right.active,
-#scroll_strip.active {
-    background: #10141c;
-    color: white;
-    border-color: white;
+.mode-switch {
+    display: flex;
+    width: 190px;
+    height: 50px;
+    padding: 4px;
+    border-radius: 25px;
+    background: var(--body-deep);
+    visibility: hidden;
 }
 
-body.wheel-open #clicker {
+body.has-mouse.state-ready .mode-switch { visibility: visible; }
+body.has-mouse.state-paused .mode-switch { visibility: visible; opacity: 0.4; pointer-events: none; }
+
+.mode-switch button {
+    flex: 1;
+    border-radius: 21px;
+    background: transparent;
+    color: #C9CED3;
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.mode-switch button[aria-pressed="true"] {
+    background: var(--on-body);
+    color: var(--ink);
+}
+
+.calib-map {
+    position: absolute;
+    inset: 0 40px;
+    border: 2px solid #6A7076;
+    border-radius: 12px;
     display: none;
 }
 
-/* Clicker mode: anchor the controls to the bottom of the screen for
-   one-handed use. The clicker goes last, so Left / scroll / Right sit
-   under the thumb with Hold to move just above them. */
-body.clicker-mode .buttons {
-    top: auto;
-    bottom: max(16px, env(safe-area-inset-bottom));
-    transform: translateX(-50%);
+body.state-calibrating .calib-map { display: block; }
+body.state-calibrating .mode-switch { display: none; }
+
+.target {
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 2px solid #6A7076;
+}
+
+.target.t0 { left: 10px; top: 10px; }
+.target.t1 { right: 10px; top: 10px; }
+.target.t2 { right: 10px; bottom: 10px; }
+.target.t3 { left: 10px; bottom: 10px; }
+.target.t4 { left: calc(50% - 6px); top: calc(50% - 6px); }
+
+.target.done { background: var(--on-body); border-color: var(--on-body); }
+.target.current {
+    background: var(--laser);
+    border-color: var(--laser);
+    box-shadow: 0 0 0 4px var(--laser-glow);
+}
+
+/* --- Dial --------------------------------------------------------------- */
+
+.dial {
+    position: relative;
+    width: 210px;
+    height: 210px;
+    flex: none;
+}
+
+.scroll-ring,
+.bezel {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+}
+
+.bezel { background: var(--bezel); }
+body.state-paused .bezel { opacity: 0.4; }
+
+.scroll-ring {
+    display: none;
+    padding: 0;
+    background: var(--body-key);
+    touch-action: none;
+}
+
+.scroll-ring.active { background: #50565C; }
+
+.dial-gap {
+    position: absolute;
+    inset: 41px;
+    border-radius: 50%;
+    background: var(--body);
+    pointer-events: none;
+}
+
+.chevron {
+    position: absolute;
+    left: 93px;
+    color: #C9CED3;
+    display: none;
+    pointer-events: none;
+}
+
+.chevron.up { top: 8px; }
+.chevron.down { bottom: 8px; }
+
+.ring-key {
+    position: absolute;
+    top: 83px;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--on-body);
+    font-size: 17px;
+    font-weight: 700;
+    touch-action: none;
+    display: none;
+}
+
+.ring-key.left { left: 1px; }
+.ring-key.right { right: 1px; }
+.ring-key.active { background: var(--on-body); color: var(--ink); }
+
+body.state-ready.clicker-mode .scroll-ring,
+body.state-ready.clicker-mode .chevron,
+body.state-ready.clicker-mode .ring-key { display: block; }
+body.state-ready.clicker-mode .bezel { display: none; }
+
+.trigger {
+    position: absolute;
+    inset: 47px;
+    padding: 8px;
+    border-radius: 50%;
+    background: var(--trigger);
+    color: #F4F5F6;
+    box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.18);
     display: flex;
     flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    touch-action: none;
+    transition: background 120ms, box-shadow 160ms;
 }
 
-body.clicker-mode .buttons > button,
-body.clicker-mode #hold_move {
-    margin: 6px 0;
+#trigger_title { font-size: 19px; font-weight: 700; }
+#trigger_sub { font-size: 12px; line-height: 1.2; text-align: center; }
+
+body.state-connect .trigger,
+body.state-calibrating .trigger,
+body.state-paused .trigger {
+    background: var(--on-body);
+    color: var(--ink);
 }
 
-body.clicker-mode #status {
-    order: -1;
-    margin: 0 0 8px;
+body.state-connecting .trigger,
+body.state-waiting .trigger { opacity: 0.6; }
+
+.trigger.active {
+    background: var(--laser);
+    color: #FFFFFF;
+    box-shadow: 0 0 0 12px var(--laser-glow), inset 0 -4px 0 rgba(0, 0, 0, 0.18);
 }
 
-body.clicker-mode #clicker {
-    order: 99;
-    margin-top: 10px;
+/* --- Hint and Pause ----------------------------------------------------- */
+
+.hint {
+    margin: 0;
+    padding: 0 24px;
+    min-height: 36px;
+    text-align: center;
+    font-size: 13px;
+    line-height: 1.35;
+    color: var(--muted);
+}
+
+.pause {
+    width: 150px;
+    height: 50px;
+    flex: none;
+    border-radius: 25px;
+    background: var(--body-key);
+    color: var(--on-body);
+    font-size: 16px;
+    font-weight: 700;
+    visibility: hidden;
+}
+
+body.has-pause.state-ready .pause,
+body.state-paused .pause { visibility: visible; }
+
+/* No auto-pause: make the manual Pause stand out. */
+body.auto-off.state-ready .pause {
+    background: var(--on-body);
+    color: var(--ink);
+}
+
+/* --- Color box ---------------------------------------------------------- */
+
+.color-panel {
+    position: fixed;
+    inset: 0;
+    display: none;
+}
+
+body.color-open .color-panel { display: block; }
+
+.scrim {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    background: rgba(36, 39, 42, 0.32);
+}
+
+.color-box {
+    position: absolute;
+    top: calc(max(24px, env(safe-area-inset-top)) + 60px);
+    left: 20px;
+    right: 20px;
+    max-width: 420px;
+    margin: 0 auto;
+    padding: 22px 22px 20px;
+    border-radius: 28px;
+    background: #F4F5F6;
+    box-shadow: 0 20px 50px rgba(36, 39, 42, 0.3);
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+
+.color-head {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.color-head > div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.color-preview {
+    flex: none;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: var(--laser);
+    box-shadow: 0 0 18px var(--laser-glow);
+}
+
+.color-title { font-size: 19px; font-weight: 700; }
+.color-note { font-size: 14px; color: #5C6268; }
+
+.hue-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 8px;
+    justify-items: center;
+}
+
+.hue {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-radius: 50%;
+}
+
+.hue.selected { box-shadow: 0 0 0 3px #F4F5F6, 0 0 0 6px var(--ink); }
+
+.done-button {
+    align-self: flex-end;
+    height: 48px;
+    padding: 0 28px;
+    border-radius: 24px;
+    background: var(--body);
+    color: #F4F5F6;
+    font-size: 16px;
+    font-weight: 700;
+}
+
+body.left-handed .done-button { align-self: flex-start; }
+
+/* Short phones (iPhone SE and similar): tighter spacing so the remote fits. */
+@media (max-height: 700px) {
+    .top-actions { top: max(14px, env(safe-area-inset-top)); }
+    .remote {
+        height: calc(100vh - 146px);
+        height: calc(100dvh - 146px);
+        min-height: 0;
+        padding: 30px 0 24px;
+    }
+    .remote-switch { height: 56px; }
+    .hint { min-height: 0; }
+    .color-box { top: calc(max(14px, env(safe-area-inset-top)) + 54px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .trigger { transition: none; }
 }

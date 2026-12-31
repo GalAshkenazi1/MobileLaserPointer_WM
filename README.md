@@ -34,18 +34,23 @@ right away. A QR code then appears on your screen.
 
 ### 3. Connect the phone
 
-Scan the QR code with the phone's camera, open the link, and tap **Connect**.
-On iPhone, allow motion access when asked.
+Scan the QR code with the phone's camera and open the link. The phone shows a
+remote: tap **Connect** in its centre. On iPhone, allow motion access when asked.
 
 ### 4. Calibrate
 
 A target lights up in each corner of the screen, then in the centre. Point the
-phone at the lit target and tap **Mark point**. After the fifth point, you're done.
+phone at the lit target and tap **Mark**. A small map on the remote shows
+which target is next. After the fifth point, you're done.
 
 ### 5. Point
 
-Press and hold **Hold for laser** to show the laser, and let go to hide it.
+Press and hold the centre button to show the laser, and let go to hide it.
 That's it.
+
+> [!TIP]
+> **Left-handed?** Tap **Use left hand** at the top. The remote moves to the
+> left edge, and the phone remembers it.
 
 > [!TIP]
 > **No install at all?** Open
@@ -62,8 +67,8 @@ That's it.
 The overlay is transparent and always on top, and clicks pass through it to
 the apps underneath. Once you've calibrated, only the laser dot is visible.
 
-- **Change laser color**: drag around the color wheel. The phone and the dot
-  change color together.
+- **Color**: tap it at the top and pick one of 12 hues. The button, the
+  remote and the dot on screen change together.
 - **Recalibrate**: use it any time the setup changes, for example if you move
   to another spot in the room.
 - **Several phones** can connect at once, and each gets its own color.
@@ -72,13 +77,16 @@ the apps underneath. Once you've calibrated, only the laser dot is visible.
 
 Put the phone down mid-talk and pick it up again without recalibrating.
 
-1. Tap **Pause**, or just put the phone down. **Auto-pause** notices.
-2. Pick the phone up, point at the **centre target**, and tap **Resume**.
+1. Tap **Pause** on the remote, or just put the phone down. **Auto-pause**
+   notices.
+2. Pick the phone up, point at the **centre target**, and tap **Resume** in
+   the centre of the remote.
 
 One tap fixes the drift that putting the phone down causes.
 
-- Auto-pause is on by default. You can switch it off on the phone, and the
-  phone remembers your choice.
+- Auto-pause is on by default. Tap **Auto-pause** at the top to switch it
+  off; the phone remembers your choice. While it's off, the **Pause** button
+  turns light, as a reminder to pause by hand.
 - It triggers when the phone goes still right after a bump, or lies flat and
   still for 1.5 s. A hand is never that still, so pointing won't trigger it.
 - A gentle put-down on the phone's side, with no bump, isn't detected. Use the
@@ -89,13 +97,15 @@ One tap fixes the drift that putting the phone down causes.
 Point at the screen and the mouse cursor goes there. It uses the same
 calibration as the laser. Clicker mode works with the overlay only.
 
-1. Tap **Switch to clicker**.
-2. Press and hold **Hold to move**, then aim: the cursor follows.
-3. Tap **Left** or **Right** to click. Hold either one and aim to drag.
-4. Drag on the **⇕** strip to scroll.
+1. Slide the switch on the remote to **Clicker**.
+2. Press and hold the centre button, then aim: the cursor follows.
+3. **Double-tap** the centre button to click. Double-tap and hold to drag.
+4. Tap **L** or **R** on the ring for a left or right click; tap **L** twice
+   to double-click.
+5. Run your thumb around the ring to scroll. Clockwise scrolls down.
 
-The controls sit at the bottom of the phone screen, so one hand is enough.
-Pause and Resume work here too.
+The remote sits under your thumb, so one hand is enough. Pause and Resume work
+here too.
 
 - The cursor is lightly smoothed, and it holds still for a moment around each
   click, because tapping tilts the phone.
@@ -118,8 +128,8 @@ Pause and Resume work here too.
 
 | Problem | Fix |
 |---|---|
-| The phone has no **Pause** or **Switch to clicker** button | The phone is showing an old copy of the page. Close the browser tab on the phone and scan again. |
-| **Switch to clicker** is missing | Clicker mode works only with the overlay, not in a browser tab. Also check that you didn't pass `--no-clicker`. |
+| The phone has no **Pause** button or **Laser / Clicker** switch | The phone is showing an old copy of the page. Close the browser tab on the phone and scan again. |
+| The **Laser / Clicker** switch is missing | Clicker mode works only with the overlay, not in a browser tab. Also check that you didn't pass `--no-clicker`. |
 | The clicker does nothing (macOS) | Grant Accessibility permission (see above), then restart the launcher. |
 | The overlay has a black or grey background (Windows) | Start with `--win-transparency colorkey`. If it's still wrong, try `--win-transparency none`. |
 | A warning about WebView2 (Windows) | Install the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Windows 11 already includes it. |
@@ -217,7 +227,7 @@ newer shared page, because new messages are additive.
 | `mouse_backend.py` | Moves the mouse for clicker mode |
 | `overlay-test.html` | Test page shown with `--test-pattern` |
 | `desktop-config.example.json` | Example launcher configuration |
-| `vendor/` | three.js, PeerJS, qrcode.js, NoSleep.js |
+| `vendor/` | three.js, PeerJS, qrcode.js, NoSleep.js, and the Atkinson Hyperlegible font (`vendor/fonts/`, OFL) |
 | `tests/` | Automated tests that need no browser or phone |
 | `docs/plan.md` | Design notes for pause/resume, Windows support and clicker mode |
 | `docs/test-checklist.md` | Manual test checklist for real phones and Windows |
@@ -240,7 +250,7 @@ newer shared page, because new messages are additive.
 - Positions are stored as fractions of the screen: `(0,0)` is the top left and
   `(1,1)` the bottom right. The page uses percentage-based CSS, so the
   calibration still holds when the window is resized.
-- While **Hold for laser** is held, the phone keeps sending `laser_on`
+- While the centre button is held, the phone keeps sending `laser_on`
   messages. The host hides the laser when they stop, which covers tab sleep,
   app switching and connection loss.
 
@@ -273,7 +283,7 @@ Auto-pause uses `devicemotion`. Its thresholds are in `PUTDOWN` at the top of
 - Smoothing uses a One-Euro filter in mouse mode only; the laser stays
   unsmoothed. The cursor freezes for 150 ms around each press and release.
   Add `?mouse_smoothing=0` to the host page address to turn smoothing off.
-- The phone shows **Switch to clicker** only when the host reports that it can
+- The phone shows the **Laser / Clicker** switch only when the host reports that it can
   move the mouse.
 
 </details>

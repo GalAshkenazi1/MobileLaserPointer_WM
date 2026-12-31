@@ -1,10 +1,11 @@
-// Headless test of phone.js UI states for pause/resume. Stubs DOM, PeerJS,
-// NoSleep and timers. Run: node tests/phone_flow_test.js
+// Headless test of phone.js UI states: connect, calibration, pause/resume,
+// clicker (double-tap, ring scroll), color box, hand and auto-pause toggles.
+// Stubs DOM, PeerJS, NoSleep and timers. Run: node tests/phone_flow_test.js
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-function runPhone() {
+function runPhone(storage) {
     const elements = {};
     const windowListeners = {};
     let timers = [];
@@ -13,31 +14,30 @@ function runPhone() {
     function makeElement(id) {
         const listeners = {};
         const classes = new Set();
+        const attrs = {};
         return {
-            id, style: {}, textContent: '', width: 240, height: 240, listeners,
+            id, style: {}, textContent: '', listeners, children: [], attrs,
             classList: {
                 add: c => classes.add(c), remove: c => classes.delete(c),
                 contains: c => classes.has(c),
                 toggle: (c, f) => ((f === undefined ? !classes.has(c) : f) ? classes.add(c) : classes.delete(c))
             },
-            setAttribute() {},
+            setAttribute(k, v) { attrs[k] = String(v); },
+            getAttribute(k) { return k in attrs ? attrs[k] : null; },
+            appendChild(child) { this.children.push(child); },
             addEventListener(evt, fn) { (listeners[evt] = listeners[evt] || []).push(fn); },
-            getContext() {
-                return new Proxy({}, {
-                    get: (_, k) => k === 'createImageData'
-                        ? (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) })
-                        : () => {}
-                });
-            },
             getBoundingClientRect: () => ({ left: 0, top: 0, width: 240, height: 240 }),
             fire(evt, arg) { (listeners[evt] || []).forEach(fn => fn(arg || { preventDefault() {} })); }
         };
     }
 
+    const rootProps = {};
     const document = {
         body: makeElement('body'),
+        documentElement: { style: { setProperty: (k, v) => { rootProps[k] = v; } } },
         getElementById: id => (elements[id] = elements[id] || makeElement(id)),
-        createElement: () => makeElement('canvas'),
+        querySelector: sel => (elements[sel] = elements[sel] || makeElement(sel)),
+        createElement: tag => makeElement(tag),
         addEventListener() {},
         hidden: false
     };
@@ -53,7 +53,7 @@ function runPhone() {
     }
 
     const sandbox = {
-        console, Math, JSON, document, Promise,
+        console, Math, JSON, document, Promise, Number, String, Object,
         NoSleep: class { enable() { return Promise.resolve(); } },
         DeviceMotionEvent: class {}, // Android-style: no permission prompt
         Peer: FakePeer,
@@ -61,7 +61,7 @@ function runPhone() {
         performance: { now: () => nowMs },
         setInterval: (fn, ms) => { const t = { fn, ms, next: nowMs + ms, live: true }; timers.push(t); return t; },
         clearInterval: t => { if (t) t.live = false; },
-        localStorage: { store: {}, getItem(k) { return this.store[k] || null; }, setItem(k, v) { this.store[k] = v; } }
+        localStorage: storage || { store: {}, getItem(k) { return this.store[k] || null; }, setItem(k, v) { this.store[k] = v; } }
     };
     sandbox.window = sandbox;
     sandbox.window.location = { hash: '#hid=HOST' };
@@ -70,27 +70,35 @@ function runPhone() {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'phone.js'), 'utf8'), sandbox);
     sandbox.window.onload();
 
-    FakePeer.instance.h.open('PHONE');
-    conn.h.open();
-    elements.connect.fire('click');
-
-    return {
-        el: id => elements[id],
-        visible: id => elements[id].style.display === 'block',
+    const states = ['connecting', 'connect', 'waiting', 'calibrating', 'ready', 'paused'];
+    const api = {
+        el: id => document.getElementById(id),
+        q: sel => document.querySelector(sel),
+        body: document.body,
+        has: c => document.body.classList.contains(c),
+        state: () => states.filter(s => document.body.classList.contains('state-' + s)).join(','),
         sent: () => conn.sent,
         sentTypes: () => conn.sent.map(m => m.type).filter(Boolean),
         host: msg => conn.h.data(JSON.stringify(msg)),
         advance(ms) {
             const end = nowMs + ms;
-            for (; nowMs <= end; nowMs++) {
+            for (; nowMs < end; nowMs++) {
                 timers.filter(t => t.live && t.next <= nowMs).forEach(t => { t.next += t.ms; t.fn(); });
             }
         },
         windowListeners,
+        rootProps,
+        storage: sandbox.localStorage,
         flush: () => new Promise(r => setImmediate(r)),
-        body: document.body,
         fireWindow: evt => (windowListeners[evt] || []).forEach(fn => fn({}))
     };
+
+    api.stateBeforeOpen = api.state();
+    FakePeer.instance.h.open('PHONE');
+    conn.h.open();
+    api.stateAfterOpen = api.state();
+    api.el('trigger').fire('click');
+    return api;
 }
 
 let failures = 0;
@@ -99,25 +107,52 @@ function expect(name, ok, detail) {
     if (!ok) failures++;
 }
 
+const ev = extra => Object.assign({ preventDefault() {}, pointerId: 1 }, extra);
+const types = list => list.map(m => m.type + (m.type === 'btn' ? ':' + m.button + ':' + (m.down ? 'down' : 'up') : '') +
+    (m.type === 'scroll' ? ':' + m.lines : '') + (m.type === 'mode' ? ':' + m.mode : ''));
+
+function calibrate(p, features) {
+    if (features) p.host({ type: 'host_info', features });
+    p.host({ type: 'calibration_point', index: 0 });
+    p.host({ type: 'calibration_done', rms: 0.01 });
+}
+
 (async () => {
-    // --- New host (announces pause).
+    // --- Connect and calibrate.
     let p = runPhone();
     await p.flush();
+    expect('starts connecting, then offers Connect on the centre button',
+        p.stateBeforeOpen === 'connecting' && p.stateAfterOpen === 'connect');
+    expect('Connect tap sends color and waits', p.state() === 'waiting' && 'color' in p.sent()[0]);
     expect('devicemotion listener added after orientation start', (p.windowListeners.devicemotion || []).length === 1);
 
     p.host({ type: 'host_info', features: { pause: true } });
     p.host({ type: 'calibration_point', index: 0 });
-    expect('calibrating: pause hidden', !p.visible('pause') && p.visible('mark_point'));
+    expect('calibrating: centre button is Mark, point 1', p.state() === 'calibrating' &&
+        p.el('trigger_title').textContent === 'Mark' && p.el('trigger_sub').textContent === 'point 1 of 5');
+    p.host({ type: 'calibration_point', index: 2 });
+    expect('calibration map: two done, third current',
+        p.q('#calib_map .t0').classList.contains('done') && p.q('#calib_map .t1').classList.contains('done') &&
+        p.q('#calib_map .t2').classList.contains('current') && !p.q('#calib_map .t3').classList.contains('done'));
+    p.el('trigger').fire('click');
+    expect('Mark tap sends calibration_mark', p.sentTypes().slice(-1)[0] === 'calibration_mark');
     p.host({ type: 'calibration_done', rms: 0.01 });
-    expect('ready: laser, pause, auto-pause, recalibrate shown',
-        p.visible('hold_laser') && p.visible('pause') && p.visible('auto_pause') && p.visible('recalibrate'));
-    expect('ready: resume hidden', !p.visible('resume'));
+    expect('ready: laser state with pause available', p.state() === 'ready' && p.has('has-pause') &&
+        !p.has('clicker-mode') && p.el('mode_name').textContent === 'Laser');
+
+    // Laser hold on the centre button.
+    p.el('trigger').fire('pointerdown', ev());
+    expect('hold starts the laser', p.sentTypes().slice(-1)[0] === 'laser_on' && p.el('trigger').classList.contains('active'));
+    p.advance(450);
+    p.el('trigger').fire('pointerup', ev());
+    expect('heartbeat while held, laser_off on release',
+        p.sentTypes().filter(t => t === 'laser_on').length >= 3 && p.sentTypes().slice(-1)[0] === 'laser_off');
 
     // Pause button.
     p.el('pause').fire('click');
     expect('pause sends pause', p.sentTypes().slice(-1)[0] === 'pause');
-    expect('paused: resume shown, laser + pause hidden',
-        p.visible('resume') && !p.visible('hold_laser') && !p.visible('pause'));
+    expect('paused: centre button is Resume, pause slot offers Recalibrate', p.state() === 'paused' &&
+        p.el('trigger_title').textContent === 'Resume' && p.el('pause').textContent === 'Recalibrate');
     p.advance(1000);
     const pauseResends = p.sentTypes().filter(t => t === 'pause').length;
     expect('pause resent until acked', pauseResends > 1, pauseResends);
@@ -125,23 +160,19 @@ function expect(name, ok, detail) {
     p.advance(2000);
     expect('pause resends stop after ack', p.sentTypes().filter(t => t === 'pause').length === pauseResends);
 
-    // Laser cannot start while paused.
-    p.el('hold_laser').fire('pointerdown');
-    expect('laser blocked while paused', !p.sentTypes().includes('laser_on'));
+    let mark = p.sent().length;
+    p.el('trigger').fire('pointerdown', ev());
+    expect('laser blocked while paused', !p.sentTypes().slice(mark).includes('laser_on'));
 
-    // Resume.
-    p.el('resume').fire('click');
-    expect('resume sends resume_mark', p.sentTypes().slice(-1)[0] === 'resume_mark');
+    p.el('trigger').fire('click');
+    expect('Resume tap sends resume_mark', p.sentTypes().slice(-1)[0] === 'resume_mark');
     p.host({ type: 'resumed' });
-    expect('resumed: back to ready', p.visible('hold_laser') && p.visible('pause') && !p.visible('resume'));
-    p.el('hold_laser').fire('pointerdown');
-    expect('laser works after resume', p.sentTypes().includes('laser_on'));
-    p.el('hold_laser').fire('pointerup');
+    expect('resumed: back to ready', p.state() === 'ready');
 
     // Resume with no ack gives up with a message after retries.
     p.el('pause').fire('click');
     p.host({ type: 'paused' });
-    p.el('resume').fire('click');
+    p.el('trigger').fire('click');
     p.advance(5000);
     const resumeIds = p.sent().filter(m => m.type === 'resume_mark').map(m => m.id);
     const lastId = resumeIds[resumeIds.length - 1];
@@ -150,110 +181,193 @@ function expect(name, ok, detail) {
         resumeIds.filter(i => i === lastId).length === resumeIds.length - 1, resumeIds);
     expect('resume gives up with message', /did not respond/.test(p.el('status').textContent),
         p.el('status').textContent);
-    expect('still paused after failed resume', p.visible('resume'));
+    expect('still paused after failed resume', p.state() === 'paused');
 
-    // Recalibrate from paused leaves the paused state.
-    p.el('recalibrate').fire('click');
-    expect('recalibrate from paused shows mark', p.visible('mark_point') && !p.visible('resume'));
+    // Recalibrate from the paused pause slot.
+    p.el('pause').fire('click');
+    expect('Recalibrate from paused: calibrating, recalibrate sent',
+        p.state() === 'calibrating' && p.sentTypes().slice(-1)[0] === 'recalibrate');
+    calibrate(p);
 
-    // Auto-pause toggle persists.
+    // Auto-pause toggle: label, class, hint, persisted.
     p.el('auto_pause').fire('click');
-    expect('auto-pause toggles off', p.el('auto_pause').textContent === 'Auto-pause: off');
+    expect('auto-pause off: label, class and hint', p.el('auto_label').textContent === 'Auto-pause off' &&
+        p.has('auto-off') && /Auto-pause is off/.test(p.el('status').textContent) &&
+        p.storage.getItem('autoPause') === 'off');
+
+    // Hand toggle, persisted for the next visit.
+    p.el('hand_toggle').fire('click');
+    expect('left hand: class, label, stored', p.has('left-handed') &&
+        p.el('hand_label').textContent === 'Use right hand' && p.storage.getItem('hand') === 'left');
+    const again = runPhone(p.storage);
+    await again.flush();
+    expect('hand and auto-pause remembered', again.has('left-handed') && again.has('auto-off'));
+
+    // Color box.
+    p.el('change_color').fire('click');
+    expect('Color opens the box', p.has('color-open') && p.el('change_color').getAttribute('aria-expanded') === 'true');
+    const hues = p.el('hue_grid').children;
+    mark = p.sent().length;
+    hues[8].fire('click');
+    const colorMsg = p.sent().slice(mark).find(m => m.type === 'set_color');
+    expect('12 hues; picking one sends set_color and updates the dot',
+        hues.length === 12 && colorMsg && colorMsg.color === 'hsl(240, 90%, 55%)' &&
+        p.rootProps['--laser'] === 'hsl(240, 90%, 55%)' && hues[8].classList.contains('selected') &&
+        hues.filter(h => h.classList.contains('selected')).length === 1, colorMsg);
+    p.el('color_done').fire('click');
+    expect('Done closes the box', !p.has('color-open'));
+    p.el('change_color').fire('click');
+    p.el('color_scrim').fire('click');
+    expect('tapping outside closes the box', !p.has('color-open'));
 
     // --- Old host (no host_info): no pause controls.
     p = runPhone();
     await p.flush();
-    p.host({ type: 'calibration_point', index: 0 });
-    p.host({ type: 'calibration_done', rms: 0.01 });
-    expect('old host: pause controls hidden', !p.visible('pause') && !p.visible('auto_pause') && p.visible('hold_laser'));
+    calibrate(p);
+    expect('old host: no pause, no clicker', !p.has('has-pause') && !p.has('has-mouse') && p.state() === 'ready');
     p.el('pause').fire('click');
     expect('old host: pause never sent', !p.sentTypes().includes('pause'));
-
-    // host_info arriving after calibration_done still reveals pause.
     p.host({ type: 'host_info', features: { pause: true } });
-    expect('late host_info reveals pause', p.visible('pause'));
+    expect('late host_info reveals pause', p.has('has-pause'));
 
     // --- Clicker mode.
     p = runPhone();
     await p.flush();
-    const ev = extra => Object.assign({ preventDefault() {}, pointerId: 1 }, extra);
     const since = i => p.sent().slice(i);
-    const types = list => list.map(m => m.type + (m.type === 'btn' ? ':' + m.button + ':' + (m.down ? 'down' : 'up') : '') +
-        (m.type === 'scroll' ? ':' + m.lines : '') + (m.type === 'mode' ? ':' + m.mode : ''));
-
-    p.host({ type: 'host_info', features: { pause: true, mouse: false } });
-    p.host({ type: 'calibration_point', index: 0 });
-    p.host({ type: 'calibration_done', rms: 0.01 });
-    expect('no mouse feature: no mode toggle', !p.visible('mode_toggle'));
+    calibrate(p, { pause: true, mouse: false });
+    expect('no mouse feature: no mode switch', !p.has('has-mouse'));
+    p.el('mode_clicker').fire('click');
+    expect('no mouse feature: switch does nothing', !p.sentTypes().includes('mode'));
     p.host({ type: 'host_info', features: { pause: true, mouse: true } });
-    expect('mouse feature: mode toggle shown', p.visible('mode_toggle') &&
-        p.el('mode_toggle').textContent === 'Switch to clicker');
+    expect('mouse feature: mode switch shown', p.has('has-mouse'));
 
-    let mark = p.sent().length;
-    p.el('mode_toggle').fire('click');
+    mark = p.sent().length;
+    p.el('mode_clicker').fire('click');
     p.advance(500);
     expect('mode request resent until acked', types(since(mark)).filter(t => t === 'mode:mouse').length > 1,
         types(since(mark)));
     p.host({ type: 'mode', mode: 'mouse', message: '' });
-    expect('clicker layout shown', p.body.classList.contains('clicker-mode') && !p.visible('hold_laser') &&
-        !p.visible('change_color') && p.el('mode_toggle').textContent === 'Switch to laser');
+    expect('clicker layout shown', p.has('clicker-mode') && p.el('mode_name').textContent === 'Clicker' &&
+        p.el('trigger_sub').textContent === 'double-tap to click' &&
+        p.el('mode_clicker').getAttribute('aria-pressed') === 'true');
     mark = p.sent().length;
     p.advance(2000);
     expect('mode resends stop after ack', !types(since(mark)).includes('mode:mouse'));
 
-    // Move hold, then Left while moving.
+    // Hold the centre button: move only.
+    p.advance(1000);
     mark = p.sent().length;
-    p.el('hold_move').fire('pointerdown', ev());
-    expect('move hold starts heartbeat, no button', JSON.stringify(types(since(mark))) === '["laser_on"]');
+    p.el('trigger').fire('pointerdown', ev());
+    p.advance(400);
+    p.el('trigger').fire('pointerup', ev());
+    p.el('trigger').fire('lostpointercapture', ev());
+    expect('hold moves, no click', !types(since(mark)).some(t => t.startsWith('btn')) &&
+        types(since(mark))[0] === 'laser_on' && types(since(mark)).slice(-1)[0] === 'laser_off', types(since(mark)));
+
+    // Double-tap: tap, then a second press within 300 ms holds left.
+    p.advance(1000);
+    mark = p.sent().length;
+    p.el('trigger').fire('pointerdown', ev());
+    p.advance(60);
+    p.el('trigger').fire('pointerup', ev());
+    p.el('trigger').fire('lostpointercapture', ev());
+    p.advance(120);
+    p.el('trigger').fire('pointerdown', ev());
+    p.advance(60);
+    p.el('trigger').fire('pointerup', ev());
+    expect('double-tap clicks', JSON.stringify(types(since(mark))) ===
+        '["laser_on","laser_off","laser_on","btn:left:down","btn:left:up","laser_off"]', types(since(mark)));
+
+    // The tap after a double-tap starts fresh (no triple-click).
+    p.advance(100);
+    mark = p.sent().length;
+    p.el('trigger').fire('pointerdown', ev());
+    p.el('trigger').fire('pointerup', ev());
+    expect('third tap is a move, not a click', !types(since(mark)).some(t => t.startsWith('btn')), types(since(mark)));
+
+    // Double-tap and hold drags: left stays down while held.
+    p.advance(1000);
+    p.el('trigger').fire('pointerdown', ev());
+    p.advance(50);
+    p.el('trigger').fire('pointerup', ev());
+    p.advance(100);
+    mark = p.sent().length;
+    p.el('trigger').fire('pointerdown', ev());
+    p.advance(900);
+    const dragging = types(since(mark));
+    p.el('trigger').fire('pointerup', ev());
+    expect('double-tap and hold drags', dragging[1] === 'btn:left:down' && !dragging.includes('btn:left:up') &&
+        dragging.filter(t => t === 'laser_on').length >= 4 && types(since(mark)).slice(-2).join() === 'btn:left:up,laser_off',
+        dragging);
+
+    // Too slow a second tap, or a long first press: no click.
+    p.advance(1000);
+    mark = p.sent().length;
+    p.el('trigger').fire('pointerdown', ev());
+    p.advance(50);
+    p.el('trigger').fire('pointerup', ev());
+    p.advance(400);
+    p.el('trigger').fire('pointerdown', ev());
+    p.el('trigger').fire('pointerup', ev());
+    p.advance(1000);
+    p.el('trigger').fire('pointerdown', ev());
+    p.advance(400);
+    p.el('trigger').fire('pointerup', ev());
+    p.advance(100);
+    p.el('trigger').fire('pointerdown', ev());
+    p.el('trigger').fire('pointerup', ev());
+    expect('slow second tap or long first press: no click', !types(since(mark)).some(t => t.startsWith('btn')),
+        types(since(mark)));
+
+    // L while moving with the centre button.
+    p.advance(1000);
+    mark = p.sent().length;
+    p.el('trigger').fire('pointerdown', ev());
     p.el('btn_left').fire('pointerdown', ev({ pointerId: 2 }));
     p.el('btn_left').fire('pointerup', ev({ pointerId: 2 }));
     p.el('btn_left').fire('lostpointercapture', ev({ pointerId: 2 }));
-    expect('left click while moving', JSON.stringify(types(since(mark))) ===
+    expect('L click while moving', JSON.stringify(types(since(mark))) ===
         '["laser_on","btn:left:down","btn:left:up"]', types(since(mark)));
-    p.advance(1000);
-    expect('heartbeat continues while holding', types(since(mark)).filter(t => t === 'laser_on').length >= 5);
-    p.el('hold_move').fire('pointerup', ev());
+    p.el('trigger').fire('pointerup', ev());
     expect('releasing the last hold sends laser_off', types(since(mark)).slice(-1)[0] === 'laser_off');
 
-    // Left alone: heartbeat + down, up + laser_off.
-    mark = p.sent().length;
-    p.el('btn_left').fire('pointerdown', ev());
-    p.el('btn_left').fire('pointerup', ev());
-    expect('left alone', JSON.stringify(types(since(mark))) ===
-        '["laser_on","btn:left:down","btn:left:up","laser_off"]', types(since(mark)));
-
-    // Right.
+    // R press, cancel releases.
+    p.advance(1000);
     mark = p.sent().length;
     p.el('btn_right').fire('pointerdown', ev());
     p.el('btn_right').fire('pointercancel', ev());
-    expect('right press, cancel releases', JSON.stringify(types(since(mark))) ===
+    expect('R press, cancel releases', JSON.stringify(types(since(mark))) ===
         '["laser_on","btn:right:down","btn:right:up","laser_off"]', types(since(mark)));
 
-    // Scroll strip: 24 px per line, drag up = positive.
+    // Scroll ring: 15° per line, clockwise positive. Ring centre is (120,120).
+    const at = deg => ev({ clientX: 120 + 100 * Math.cos(deg * Math.PI / 180), clientY: 120 + 100 * Math.sin(deg * Math.PI / 180) });
     mark = p.sent().length;
-    p.el('scroll_strip').fire('pointerdown', ev({ clientY: 300 }));
-    p.el('scroll_strip').fire('pointermove', ev({ clientY: 250 })); // 50 px → 2 lines, 2 px carried
-    p.el('scroll_strip').fire('pointermove', ev({ clientY: 230 })); // 22 px carried → none
-    p.el('scroll_strip').fire('pointermove', ev({ clientY: 228 })); // 24 → 1
-    p.el('scroll_strip').fire('pointermove', ev({ clientY: 300 })); // -72 → -3
-    p.el('scroll_strip').fire('pointerup', ev());
-    p.el('scroll_strip').fire('pointermove', ev({ clientY: 100 })); // after release: ignored
-    expect('scroll lines', JSON.stringify(types(since(mark))) === '["scroll:2","scroll:1","scroll:-3"]',
-        types(since(mark)));
+    p.el('scroll_ring').fire('pointerdown', at(0));
+    p.el('scroll_ring').fire('pointermove', at(40));   // +40 → 2 lines, 10 carried
+    p.el('scroll_ring').fire('pointermove', at(50));   // +10 → 20 → 1 line, 5 carried
+    p.el('scroll_ring').fire('pointermove', at(-10));  // -60 → -55 → -3 lines
+    p.el('scroll_ring').fire('pointermove', at(170));
+    p.el('scroll_ring').fire('pointermove', at(-170)); // across ±180: +20, not -340
+    p.el('scroll_ring').fire('pointerup', ev());
+    p.el('scroll_ring').fire('pointermove', at(90));   // after release: ignored
+    const scrolls = types(since(mark));
+    expect('ring scroll lines', JSON.stringify(scrolls.slice(0, 3)) === '["scroll:2","scroll:1","scroll:-3"]' &&
+        !scrolls.some(t => t === 'scroll:-22' || t === 'scroll:-23'), scrolls);
 
-    // Pause while holding Left releases it and hides the clicker.
+    // Pause while holding L releases it and leaves the clicker.
     p.el('btn_left').fire('pointerdown', ev());
     mark = p.sent().length;
     p.el('pause').fire('click');
     expect('pause releases held button', JSON.stringify(types(since(mark)).slice(0, 2)) ===
         '["btn:left:up","laser_off"]', types(since(mark)));
-    expect('paused hides clicker', !p.body.classList.contains('clicker-mode') && p.visible('resume'));
+    expect('paused leaves clicker layout', !p.has('clicker-mode') && p.state() === 'paused');
     p.host({ type: 'paused' });
     p.el('btn_left').fire('pointerdown', ev());
+    p.el('trigger').fire('pointerdown', ev());
     expect('buttons dead while paused', !types(since(mark)).includes('btn:left:down'));
-    p.el('resume').fire('click');
+    p.el('trigger').fire('click');
     p.host({ type: 'resumed' });
-    expect('resume returns to clicker layout', p.body.classList.contains('clicker-mode'));
+    expect('resume returns to clicker layout', p.has('clicker-mode') && p.state() === 'ready');
 
     // Losing focus while holding releases.
     p.el('btn_right').fire('pointerdown', ev());
@@ -263,15 +377,14 @@ function expect(name, ok, detail) {
         types(since(mark)));
 
     // Back to laser.
-    p.el('mode_toggle').fire('click');
+    p.el('mode_laser').fire('click');
     p.host({ type: 'mode', mode: 'laser', message: '' });
-    expect('back to laser layout', !p.body.classList.contains('clicker-mode') && p.visible('hold_laser') &&
-        p.visible('change_color'));
+    expect('back to laser layout', !p.has('clicker-mode') && p.el('mode_name').textContent === 'Laser');
 
     // Host refuses clicker (e.g. Accessibility not granted).
-    p.el('mode_toggle').fire('click');
+    p.el('mode_clicker').fire('click');
     p.host({ type: 'mode', mode: 'laser', message: 'Allow mouse control: System Settings' });
-    expect('refusal keeps laser and shows reason', p.visible('hold_laser') &&
+    expect('refusal keeps laser and shows reason', !p.has('clicker-mode') &&
         /Allow mouse control/.test(p.el('status').textContent), p.el('status').textContent);
 
     process.exit(failures ? 1 : 0);

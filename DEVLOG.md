@@ -20,7 +20,7 @@ third-party code is vendored in `vendor/` (three.js, PeerJS, qrcode.js, NoSleep.
 | `host.js`, `host.css` | All orientation math, calibration, homography, DOM markers/spot, PeerJS receive side |
 | `index.html` | Normal browser host page |
 | `host-overlay.html` | Overlay host page (`body.overlay`): transparent, compact panel, big QR |
-| `phone.html`, `phone.js`, `phone.css` | Phone controller (OrientationEvents, calibration UI, hue wheel) |
+| `phone.html`, `phone.js`, `phone.css` | Phone controller: the one-handed "remote" UI (orientation, calibration, pause, clicker, color) |
 | `laser_overlay.py` | Desktop launcher: local HTTP server + pywebview window + js_api |
 | `overlay_native.py` | Per-OS window flags (AppKit / Win32), monitor and window rects |
 | `mouse_backend.py` | Clicker mode: `MouseApi` js_api, Quartz / SendInput backends, watchdog |
@@ -92,9 +92,25 @@ pre-calibration aiming spot. The user likes the current jitter behaviour — do 
 
 ## UI behaviour
 
-- Phone buttons: Connect, Change laser color, Mark point 1/5, Hold for laser,
-  Recalibrate. Hue wheel is a custom canvas picker (fixed saturation 90%, lightness
-  55%); native/color-list pickers were rejected.
+- Phone UI is a "remote" (designed 2026-12-31 from three mockups; the user picked
+  the remote-dial idea). A dark rounded body hugs the thumb side; `body.left-handed`
+  mirrors it (stored in `localStorage.hand`). Top pills, rarely used: hand switch +
+  Recalibrate, then Color + Auto-pause.
+- One centre button per state, driven by body classes `state-connecting|connect|
+  waiting|calibrating|ready|paused`: Connect → Mark (calibration map shows the 5
+  targets) → Hold (laser, or move in clicker) → Resume. The pause slot reads
+  Recalibrate while paused. `render()` sets all labels; `setStatus()` overrides the
+  hint for messages.
+- Clicker: centre hold = move; **double-tap = left click** (short tap ≤ `TAP_MAX_MS`
+  250, second press within `DOUBLE_TAP_MS` 300 holds `left`, so double-tap-and-hold
+  drags; a third tap starts fresh). L/R keys on the ring hold left/right. The ring is
+  the scroll wheel: `RING_DEG_PER_LINE` 15°, clockwise = positive lines (down).
+- Color: Color pill opens a box of 12 hues (30° apart, saturation 90%, lightness 55%);
+  the phone starts on a random one. `--laser` / `--laser-glow` CSS variables tint the
+  pill dot, LED, calibration target and pressed button. The page no longer paints its
+  background with the laser color.
+- Font: Atkinson Hyperlegible, vendored in `vendor/fonts/` (OFL, see `OFL.txt`).
+- Short screens (`max-height: 700px`, iPhone SE) get tighter spacing.
 - Before a phone connects: large centered QR card (`awaiting-connection`,
   `min(58vmin, 520px)`). After connect: compact panel.
 - After calibration: panel, markers and ghosts fade/hide; only the laser spot remains.
