@@ -38,9 +38,17 @@ On **Windows**, type `py laser_overlay.py` instead.
 The first run sets itself up, which takes about a minute. Later runs start
 right away. A QR code then appears on your screen.
 
-**To quit**, click **Exit** under the QR code. Or click the terminal window
-you started it from and press **Ctrl+C** (on a Mac too, Ctrl, not Cmd). The
-overlay never takes the keyboard, so Ctrl+C works only in the terminal.
+**To quit**, click **Exit** under the QR code. It shows whenever no phone is
+connected.
+
+Without the Exit button, quit from the terminal you started the launcher in.
+Click that window first, then press the keys below. The overlay never takes
+the keyboard, so these keys do nothing anywhere else.
+
+| | Mac | Windows |
+|---|---|---|
+| Keys | **Control+C**. Cmd+C only copies text. | **Ctrl+C** |
+| When you need them | A phone is still connected (or turn the phone off first), or you started with `--test-pattern` | The same, and always with `--win-transparency colorkey`: that mode has no Exit button |
 
 ### 3. Connect the phone
 
@@ -93,8 +101,9 @@ the apps underneath. Once you've calibrated, only the laser dot is visible.
 - **Several phones** can connect at once, and each gets its own color.
 - **Quit on the computer** with the **Exit** button under the QR code. It
   shows whenever no phone is connected, so turn the phone off first. Or press
-  Ctrl+C in the terminal, which works at any time. The phone says **Screen
-  closed** within a few seconds, instead of staying on the remote.
+  Control+C (Mac) or Ctrl+C (Windows) in the terminal, which works at any
+  time. The phone says **Screen closed** within a few seconds, instead of
+  staying on the remote.
 - **Use left hand** slides the remote and the buttons over to the other side.
 
 ### Put-down pause
@@ -160,11 +169,12 @@ here too.
 | A fullscreen app hides the overlay (macOS) | Start with `--screensaver-level`. |
 | The overlay is on the wrong monitor | Start with `--display 1` (or `2`…). `0` is the main display. |
 | There's no **Exit** button | It shows only while no phone is connected: tap the phone's red button twice first. On Windows with `--win-transparency colorkey` there's never one; click the terminal window and press **Ctrl+C**. |
+| Control+C doesn't quit (Mac) | Click the Terminal window first. Use the Control key, not Cmd: Cmd+C copies text. |
 | Ctrl+C doesn't quit (Windows) | Click inside the terminal window first, so it has the keyboard. If text is selected there, Ctrl+C copies it instead: press Esc, then Ctrl+C. |
 | The phone says **Screen closed** | The launcher stopped or the computer went to sleep. Start it again and scan the new QR code. |
 | The laser is off after you put the phone down | Tap **Pause**, point at the centre and tap **Resume**. If it's still off, tap **Recalibrate**. |
 | The phone won't connect | Both devices need internet. Each launch shows a new QR code, so scan the current one. |
-| You want to check the overlay without a phone | Run `python3 laser_overlay.py --test-pattern` (it has no Exit button: quit with Ctrl+C in the terminal). Then check that you can see through it, that it fills the screen, and that clicks pass through. |
+| You want to check the overlay without a phone | Run `python3 laser_overlay.py --test-pattern` (it has no Exit button: quit with Control+C on a Mac, Ctrl+C on Windows, in the terminal). Then check that you can see through it, that it fills the screen, and that clicks pass through. |
 
 ---
 
