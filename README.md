@@ -149,7 +149,7 @@ here too.
 | The phone has no **Pause** button or **Laser / Clicker** switch | The phone is showing an old copy of the page. Close the browser tab on the phone and scan again. |
 | The **Laser / Clicker** switch is missing | Clicker mode works only with the overlay, not in a browser tab. Also check that you didn't pass `--no-clicker`. |
 | The clicker does nothing (macOS) | Grant Accessibility permission (see above), then restart the launcher. |
-| The overlay has a black or grey background (Windows) | Start with `--win-transparency colorkey`. If it's still wrong, try `--win-transparency none`. |
+| The overlay has a black or grey background (Windows) | Update the launcher (`git pull`): older versions showed Windows 11's grey window backdrop. If it's still solid, start with `--win-transparency colorkey`. |
 | A warning about WebView2 (Windows) | Install the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Windows 11 already includes it. |
 | A fullscreen app hides the overlay (macOS) | Start with `--screensaver-level`. |
 | The overlay is on the wrong monitor | Start with `--display 1` (or `2`…). `0` is the main display. |

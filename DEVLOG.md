@@ -240,17 +240,40 @@ hidden and Mark taps did nothing. Causes/handling:
   `SetProcessDPIAware`), ex-styles `LAYERED|TRANSPARENT|TOOLWINDOW|NOACTIVATE`
   minus `APPWINDOW` (click-through, no taskbar/Alt-Tab), and per-pixel alpha via
   `DwmEnableBlurBehindWindow` with an empty region + black form background
-  (`--win-transparency dwm`, Tauri's technique). Fallback `colorkey` keys out
-  RGB(1,0,1) (glow gets a dark fringe); `none` = pywebview defaults.
+  (`--win-transparency dwm`, Tauri's technique, the default). Alternative
+  `colorkey` keys out an RGB(1,0,1) form background; `none` = pywebview
+  defaults (diagnostics only).
+- **The Windows 11 system backdrop was the real blocker.** DWM fills every
+  window under its content with a theme colour (#202020 dark, #F3F3F3 light).
+  WebView2 draws through DirectComposition *above* that, so its transparent
+  pixels showed solid grey in every mode. Neither the layered style nor the
+  colour key was at fault. `DwmSetWindowAttribute(DWMWA_SYSTEMBACKDROP_TYPE=38,
+  DWMSBT_NONE)` in `before_show` removes it. Found by screenshotting each
+  variant and sampling pixels: the card was the page's rgba(8,13,22,.55) blended
+  over exactly (32,32,32), and toggling `DWMWA_USE_IMMERSIVE_DARK_MODE` turned
+  that grey to #F3F3F3. With the backdrop off, `dwm` and `colorkey` both work,
+  and so does a bare layered window. Because WebView2 isn't part of the
+  layered surface, the colour key doesn't touch the glow: no dark fringe in
+  either mode.
+- Focus: creating the form, and pywebview's `on_navigation_start` hack
+  (`Show()` + `Activate()`), both make the overlay the foreground window, and
+  the second doesn't raise WinForms `Activated`. `configure_window` records the
+  foreground window at launch; `_win_give_back_focus` returns it in
+  `before_show`, on `loaded` and from the keep-on-top thread (only if the
+  overlay holds the focus). Not in `none` mode.
 - Placement: `SetWindowPos(HWND_TOPMOST, monitor rect, NOACTIVATE)` in
   `before_show`, again after the first Show (WinForms re-centres the form), and
   every 2 s (re-asserts topmost, re-places only if moved).
 - pywebview silently falls back to MSHTML if the WebView2 Runtime is missing
   (no WebRTC there); the launcher checks the registry and warns.
-- pywebview's transparent-window hack calls `form.Activate()` once on the first
-  navigation, so the overlay may take focus once at startup.
-- **Status: written and unit-tested against a fake Win32 API, not yet run on
-  Windows.** Check with `--test-pattern` first.
+- **Status: tested on Windows 11 (build 26300, 125% scaling, one monitor),
+  WebView2 159, pywebview 6.2.1.** `--test-pattern` passes every point: see-through
+  (screenshot pixels match the bare desktop), clicks reach the window
+  underneath (`WindowFromPoint`), corners in place, clean glow, no taskbar
+  button, no focus taken. Also tested: the QR card over the desktop, and the
+  overlay over a fullscreen PowerPoint slideshow (still on top, slideshow keeps
+  focus and gets the clicks). Not yet tested: calibration and laser with a
+  phone, clicker mode, a second monitor, 150% scaling, Windows 10.
 
 Run:
 
