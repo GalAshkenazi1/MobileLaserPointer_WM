@@ -148,6 +148,22 @@ class ClickerOverlayApi(OverlayApi):
         return self._mouse.mouse_release_all()
 
 
+def exit_button_supported(args):
+    """Windows colorkey mode can't make the button clickable: a colour-keyed
+    window is hit-tested on its own surface, which is the key colour under
+    the whole page, so it stays click-through. Show no button there."""
+    return not (overlay_native.IS_WINDOWS and args.win_transparency == "colorkey")
+
+
+def make_js_api(mouse_api, window_getter, exit_button):
+    """The overlay page's window.pywebview.api (or None)."""
+    if not exit_button:
+        return mouse_api
+    if mouse_api:
+        return ClickerOverlayApi(mouse_api, window_getter)
+    return OverlayApi(window_getter)
+
+
 def load_config():
     if not CONFIG_PATH.exists():
         return {}
@@ -254,12 +270,8 @@ def main():
                 print("Clicker mode: " + status["message"], file=sys.stderr)
 
         window_ref = {}
-        if args.test_pattern:
-            js_api = None
-        elif mouse_api:
-            js_api = ClickerOverlayApi(mouse_api, lambda: window_ref.get("window"))
-        else:
-            js_api = OverlayApi(lambda: window_ref.get("window"))
+        js_api = None if args.test_pattern else make_js_api(
+            mouse_api, lambda: window_ref.get("window"), exit_button_supported(args))
 
         window = webview.create_window(
             "Phone Laser Overlay",
@@ -267,6 +279,7 @@ def main():
             width=800,
             height=600,
             frameless=True,
+            easy_drag=False,  # the Exit button's click must not drag the overlay
             transparent=True,
             resizable=False,
             focus=False,

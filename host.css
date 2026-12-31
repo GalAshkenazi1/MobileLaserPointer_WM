@@ -250,6 +250,30 @@ body.overlay.awaiting-connection #qr-code img {
 body.overlay.awaiting-connection #qr-panel .hint { font-size: 17px; }
 body.overlay.awaiting-connection .calibration-status { display: none; }
 
+/* Exit button: only on the overlay's QR screen, and only when the launcher
+   provides exit_overlay (host-exit.js adds can-exit). */
+#exit-button { display: none; }
+
+body.overlay.awaiting-connection.can-exit #exit-button {
+    display: block;
+    margin-top: 6px;
+    padding: 9px 26px;
+    border: 1px solid #D5D9DD;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+body.overlay.awaiting-connection.can-exit #exit-button:hover {
+    border-color: var(--muted);
+    background: var(--pill);
+    color: var(--ink);
+}
+
 body.overlay.calibrated .calibration-marker,
 body.overlay.calibrated .calibration-ghost {
     opacity: 0 !important;

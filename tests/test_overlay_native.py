@@ -387,6 +387,38 @@ class LauncherApi(unittest.TestCase):
         self.window.destroy.assert_called_once_with()
 
 
+class JsApiChoice(unittest.TestCase):
+    """make_js_api: which api object the overlay page gets."""
+
+    def make(self, mouse_api, exit_button):
+        import laser_overlay
+        return laser_overlay.make_js_api(mouse_api, lambda: None, exit_button)
+
+    def test_exit_button_with_clicker(self):
+        api = self.make(mock.Mock(), True)
+        self.assertTrue(hasattr(api, "exit_overlay") and hasattr(api, "mouse_frame"))
+
+    def test_exit_button_without_clicker(self):
+        api = self.make(None, True)
+        self.assertTrue(hasattr(api, "exit_overlay"))
+        self.assertFalse(hasattr(api, "mouse_frame"))
+
+    def test_no_exit_button_keeps_plain_mouse_api(self):
+        mouse = mock.Mock(spec=["mouse_frame", "mouse_status", "mouse_release_all"])
+        self.assertIs(self.make(mouse, False), mouse)
+        self.assertIsNone(self.make(None, False))
+
+    def test_exit_button_off_only_for_windows_colorkey(self):
+        import laser_overlay
+        args = lambda mode: types.SimpleNamespace(win_transparency=mode)
+        with mock.patch.object(on, "IS_WINDOWS", True):
+            self.assertFalse(laser_overlay.exit_button_supported(args("colorkey")))
+            self.assertTrue(laser_overlay.exit_button_supported(args("dwm")))
+            self.assertTrue(laser_overlay.exit_button_supported(args("none")))
+        with mock.patch.object(on, "IS_WINDOWS", False):
+            self.assertTrue(laser_overlay.exit_button_supported(args("colorkey")))
+
+
 class FirstRunSetup(unittest.TestCase):
     """ensure_environment(): create .venv, install, relaunch, without network."""
 

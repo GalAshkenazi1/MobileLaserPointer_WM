@@ -87,8 +87,10 @@ the apps underneath. Once you've calibrated, only the laser dot is visible.
   disconnects and the QR code comes back on the screen. Tap **Turn on** to
   reconnect.
 - **Several phones** can connect at once, and each gets its own color.
-- **Quit on the computer** and the phone says **Screen closed** within a few
-  seconds, instead of staying on the remote.
+- **Quit on the computer** with the **Exit** button under the QR code (it
+  shows whenever no phone is connected), or with Ctrl+C in the terminal. The
+  phone says **Screen closed** within a few seconds, instead of staying on
+  the remote.
 - **Use left hand** slides the remote and the buttons over to the other side.
 
 ### Put-down pause
@@ -240,6 +242,7 @@ newer shared page, because new messages are additive.
 | `host-overlay.html` | Transparent host page used by the desktop launcher |
 | `phone.html` | The page that opens on the phone |
 | `host.js`, `phone.js` | Connection, orientation, calibration, pause and clicker logic |
+| `host-exit.js` | The desktop launcher's Exit button on the QR screen |
 | `host.css`, `phone.css` | Styling |
 | `laser_overlay.py` | Desktop launcher for macOS and Windows |
 | `overlay_native.py` | Per-OS window settings: see-through, on top, click-through |
@@ -345,6 +348,8 @@ These tests run with plain Node and Python, with no packages to install.
 - **Put-down detector** tests check that putting the phone down triggers a
   pause and that ordinary pointing doesn't.
 - **Phone UI flow** tests step through the phone page's buttons and screens.
+- **Exit button** tests check when the QR screen's Exit button reports its
+  position to the launcher, and that clicking it quits.
 - **Python tests** cover the launcher, the window settings and the mouse
   backend.
 

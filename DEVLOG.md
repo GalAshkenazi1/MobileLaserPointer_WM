@@ -20,6 +20,7 @@ third-party code is vendored in `vendor/` (three.js, PeerJS, qrcode.js, NoSleep.
 | `host.js`, `host.css` | All orientation math, calibration, homography, DOM markers/spot, PeerJS receive side |
 | `index.html` | Normal browser host page |
 | `host-overlay.html` | Overlay host page (`body.overlay`): transparent, compact panel, big QR |
+| `host-exit.js` | Overlay only: the QR screen's Exit button and its hit rect |
 | `phone.html`, `phone.js`, `phone.css` | Phone controller: the one-handed "remote" UI (orientation, calibration, pause, clicker, color) |
 | `laser_overlay.py` | Desktop launcher: local HTTP server + pywebview window + js_api |
 | `overlay_native.py` | Per-OS window flags (AppKit / Win32), monitor and window rects |
@@ -228,6 +229,24 @@ hidden and Mark taps did nothing. Causes/handling:
   `CanJoinAllSpaces | Stationary | IgnoresCycle`, frame to selected display,
   `orderFrontRegardless()` (does not steal focus).
 - Fullscreen-app coverage is limited and accepted for now.
+- **Exit button** (QR screen, `body.overlay.awaiting-connection.can-exit`):
+  the overlay ignores clicks, so `host-exit.js` reports the button's rect
+  (CSS px + `devicePixelRatio`, every 250 ms, only on change) through
+  `api.set_hit_rect`, and `api.set_hit_rect()` once it is hidden.
+  `overlay_native` polls the cursor every 50 ms and turns click-through off
+  only while the cursor is inside: Windows clears `WS_EX_TRANSPARENT` (rect ×
+  dpr = physical px), macOS calls `setIgnoresMouseEvents_(False)` via
+  `AppHelper.callAfter` (rect = points). `exit_overlay()` destroys the window.
+  Clicker methods sit in a js_api subclass because `host.js` detects clicker
+  mode by `mouse_frame`. `easy_drag=False`, so the click doesn't trigger
+  pywebview's frameless-window drag (it threw and could move the overlay).
+  Windows `colorkey` mode gets no button: a colour-keyed window is hit-tested
+  on its own surface, which is the key colour under the whole page, so it
+  stays click-through regardless. Linux: no native setup, the window takes
+  clicks anyway. Tested on Windows (`dwm`): only the button takes clicks, the
+  card around it stays click-through, and a click ends the launcher with
+  code 0. **macOS untested**: the first click on an inactive window may only
+  activate it, so Exit might need two clicks there.
 - Native code lives in `overlay_native.py`; `before_show` runs synchronously on
   the GUI thread (safe for AppKit / WinForms), other pywebview events on worker
   threads (Windows: only plain Win32 calls on the saved hwnd there).
@@ -298,6 +317,7 @@ python3 laser_overlay.py          # Windows: py laser_overlay.py
     intended behaviour change, inspect the diff, then
     `node tests/host_harness.js <name> --update`.
   - `tests/putdown_detector_test.js`, `tests/phone_flow_test.js`: phone logic.
+  - `tests/exit_button_test.js`: `host-exit.js` with a stubbed DOM/pywebview.
   - `tests/test_overlay_native.py`, `tests/test_mouse_backend.py`: launcher,
     window flags (Win32 via a recording fake), mouse API ordering/watchdog.
   - Also used: DOM-id cross-checks between JS and HTML; a real pywebview bridge
