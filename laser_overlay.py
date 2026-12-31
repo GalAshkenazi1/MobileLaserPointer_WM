@@ -37,6 +37,7 @@ VENV_DIR = APP_DIR / ".venv"
 REQUIREMENTS_PATH = APP_DIR / "requirements-desktop.txt"
 REQUIREMENTS_STAMP = VENV_DIR / ".laser-overlay-requirements"
 BOOTSTRAP_ENV = "LASER_OVERLAY_BOOTSTRAPPED"
+EXIT_DELAY_S = 0.2  # Exit button: time for the click's reply to reach the page
 
 # The phone page is static and identical for everyone, so one shared HTTPS
 # copy serves every launcher. Override with --phone-url, PHONE_URL or
@@ -120,10 +121,17 @@ class OverlayApi:
         self._window = window_getter  # () -> the pywebview window, or None
 
     def exit_overlay(self):
-        """The QR screen's Exit button: close the overlay, ending the launcher."""
+        """The QR screen's Exit button: close the overlay, ending the launcher.
+
+        The window closes a moment after this returns, not inside the call:
+        pywebview sends each call's result back to the page with evaluate_js,
+        which waits for the window's run loop. Closed first, that wait never
+        ends, and on macOS the launcher hung on a spinning cursor."""
         window = self._window()
         if window is not None:
-            window.destroy()
+            timer = threading.Timer(EXIT_DELAY_S, window.destroy)
+            timer.daemon = True
+            timer.start()
 
     def set_hit_rect(self, x=None, y=None, w=None, h=None, scale=1):
         """Where the Exit button is (CSS px), or no args when it is hidden."""

@@ -384,7 +384,17 @@ class LauncherApi(unittest.TestCase):
 
     def test_exit_destroys_the_window(self):
         api = self.lo.OverlayApi(lambda: self.window)
-        api.exit_overlay()
+        with mock.patch.object(self.lo.threading, "Timer") as timer:
+            api.exit_overlay()
+            # Not inside the call: pywebview still has to send the call's
+            # result back to the page, and that needs the window's run loop.
+            # (Destroying it first left the launcher hanging on macOS.)
+            self.window.destroy.assert_not_called()
+            delay, close = timer.call_args[0]
+            self.assertGreater(delay, 0)
+            self.assertTrue(timer.return_value.daemon)
+            timer.return_value.start.assert_called_once_with()
+            close()
         self.window.destroy.assert_called_once_with()
 
     def test_set_hit_rect_passes_rect_to_native(self):
@@ -408,7 +418,9 @@ class LauncherApi(unittest.TestCase):
         mouse.mouse_frame.assert_called_once_with(0.5, 0.5, [["down", "left"]])
         mouse.mouse_status.assert_called_once_with(True)
         mouse.mouse_release_all.assert_called_once_with()
-        api.exit_overlay()
+        with mock.patch.object(self.lo.threading, "Timer") as timer:
+            api.exit_overlay()
+            timer.call_args[0][1]()
         self.window.destroy.assert_called_once_with()
 
 

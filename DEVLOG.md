@@ -236,7 +236,12 @@ hidden and Mark taps did nothing. Causes/handling:
   `overlay_native` polls the cursor every 50 ms and turns click-through off
   only while the cursor is inside: Windows clears `WS_EX_TRANSPARENT` (rect ×
   dpr = physical px), macOS calls `setIgnoresMouseEvents_(False)` via
-  `AppHelper.callAfter` (rect = points). `exit_overlay()` destroys the window.
+  `AppHelper.callAfter` (rect = points). `exit_overlay()` destroys the window
+  0.2 s *after* returning (daemon `threading.Timer`). Destroying it inside the
+  call hung the launcher on macOS with a spinning cursor: pywebview returns
+  each js_api result through `evaluate_js`, which waits (no timeout) on a
+  run loop that had already stopped, and that non-daemon thread kept Python
+  from exiting.
   Clicker methods sit in a js_api subclass because `host.js` detects clicker
   mode by `mouse_frame`. `easy_drag=False`, so the click doesn't trigger
   pywebview's frameless-window drag (it threw and could move the overlay).
@@ -245,8 +250,9 @@ hidden and Mark taps did nothing. Causes/handling:
   stays click-through regardless. Linux: no native setup, the window takes
   clicks anyway. Tested on Windows (`dwm`): only the button takes clicks, the
   card around it stays click-through, and a click ends the launcher with
-  code 0. **macOS untested**: the first click on an inactive window may only
-  activate it, so Exit might need two clicks there.
+  code 0. macOS: with the deferred destroy, a click ends the launcher in
+  about 0.4 s (code 0). Still to confirm there: whether the first click on
+  the inactive window only activates it, so Exit needs two clicks.
 - Native code lives in `overlay_native.py`; `before_show` runs synchronously on
   the GUI thread (safe for AppKit / WinForms), other pywebview events on worker
   threads (Windows: only plain Win32 calls on the saved hwnd there).
