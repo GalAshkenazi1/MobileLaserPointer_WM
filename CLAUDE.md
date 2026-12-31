@@ -41,6 +41,28 @@ All logic is in the page.
 - Remote: `origin` = `https://github.com/GalAshkenazi1/MobileLaserPointer_WM.git`
   (the user's public fork). The user has allowed pushing.
 
+### Releasing, step by step
+
+1. **Before:** the user has asked for a release. `develop` is committed and
+   pushed, and `sh tests/run_all.sh` passes. Phone page changes were tried on a
+   real phone through the githack link above. Protocol changes are additive
+   only, because launchers that haven't updated will talk to the new phone
+   page.
+2. **Run:** `sh scripts/release.sh --push` on `develop`. It refuses to run on
+   another branch or with uncommitted changes. If `main` already matches, it
+   does nothing. It stops if the release would lose `README.md`, the launcher,
+   the phone page or the screenshots, which means a `.release-exclude` mistake.
+3. **Check:** `git ls-tree -r --name-only origin/main` lists no dev-only file.
+   After about a minute, GitHub Pages has rebuilt:
+   `https://galashkenazi1.github.io/MobileLaserPointer_WM/phone.html` returns
+   200, and `.../DEVLOG.md` returns 404.
+4. **Tell the user** it's live: phones that had the page open should close the
+   tab and rescan, and computers update with `git pull` on `main`.
+
+A release commit on `main` reads `Release develop <short-sha>` plus that
+commit's subject, so `git log main` shows which `develop` commit each release
+came from.
+
 ## Working with this user
 
 - **Commit every step**, with a clear message.
