@@ -6,7 +6,7 @@ ready. The laser shows over slides, videos or any other app.
 
 <p align="center">
   <img src="docs/images/remote-modes.png" width="820"
-       alt="The phone remote in four states: laser, clicker with L and R keys and a scroll ring, calibration with a map of the five targets, and paused with a Resume button.">
+       alt="The phone remote in four states: laser, clicker with L and R keys and a scroll ring, calibration with a map of the five targets, and paused with a Resume button. Each has the red power button and the info button at the top right.">
 </p>
 <p align="center"><sub>The phone remote: laser, clicker, calibration, paused.</sub></p>
 
@@ -54,6 +54,14 @@ the keyboard, so these keys do nothing anywhere else.
 
 Scan the QR code with the phone's camera and open the link. The phone shows a
 remote: tap **Connect** in its centre. On iPhone, allow motion access when asked.
+If the remote says **Motion off**, tap the **ⓘ** button at the top for how to
+allow it on iPhone or Android.
+
+<p align="center">
+  <img src="docs/images/remote-motion.png" width="620"
+       alt="Three phone screens: the remote showing Motion off with an Allow button and a highlighted info button, then the Motion access help sheet with its iPhone steps, and with its Android steps.">
+</p>
+<p align="center"><sub>Motion off, and the ⓘ help for iPhone and Android.</sub></p>
 
 ### 4. Calibrate
 
@@ -177,6 +185,7 @@ here too.
 | Ctrl+C doesn't quit (Windows) | Click inside the terminal window first, so it has the keyboard. If text is selected there, Ctrl+C copies it instead: press Esc, then Ctrl+C. |
 | The phone says **Screen closed** | The launcher stopped or the computer went to sleep. Start it again and scan the new QR code. |
 | The laser is off after you put the phone down | Tap **Pause**, point at the centre and tap **Resume**. If it's still off, tap **Recalibrate**. |
+| The remote says **Motion off**, or calibration keeps starting over | The browser isn't sharing the phone's motion sensors. Tap **ⓘ** on the phone for the steps (iPhone and Android). On iPhone, tap **Allow** in the centre of the remote; on Android, allow **Motion sensors** for the site, then tap **Reload**. |
 | The phone won't connect | Both devices need internet. Each launch shows a new QR code, so scan the current one. |
 | You want to check the overlay without a phone | Run `python3 laser_overlay.py --test-pattern` (it has no Exit button: quit with Control+C on a Mac, Ctrl+C on Windows, in the terminal). Then check that you can see through it, that it fills the screen, and that clicks pass through. |
 

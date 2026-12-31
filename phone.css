@@ -1,8 +1,9 @@
 /* Phone controller: a "remote" held in one hand. The remote hugs the thumb
    side (right by default, mirrored with body.left-handed); rarely used
    actions sit at the top. Visibility is driven by body classes:
-   state-<connecting|connect|waiting|calibrating|ready|paused|off>, plus
-   clicker-mode, left-handed, auto-off, color-open, has-pause, has-mouse. */
+   state-<connecting|connect|waiting|calibrating|ready|paused|off|motion>, plus
+   clicker-mode, left-handed, auto-off, color-open, help-open, motion-blocked,
+   has-pause, has-mouse. */
 
 @font-face {
     font-family: "Atkinson Hyperlegible";
@@ -157,6 +158,39 @@ body.left-handed .power { right: auto; left: 16px; }
 
 body.state-connecting .power,
 body.state-off .power { display: none; }
+
+/* Info: how to allow motion access. Under the power button, on the second
+   pill row; dark while motion is off so it's easy to find. */
+.info {
+    position: absolute;
+    top: calc(max(24px, env(safe-area-inset-top)) + 58px);
+    right: 16px;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border-radius: 50%;
+    background: var(--pill);
+    color: var(--ink);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.info::before {
+    content: "";
+    position: absolute;
+    inset: -4px;
+    border-radius: 50%;
+}
+
+body.left-handed .info { right: auto; left: 16px; }
+
+body.motion-blocked .info {
+    background: var(--ink);
+    color: #FFFFFF;
+    box-shadow: 0 0 0 5px rgba(36, 39, 42, 0.18);
+}
 
 /* Hidden until they mean something. */
 body.state-connecting #recalibrate,
@@ -391,6 +425,7 @@ body.state-ready.clicker-mode .bezel { display: none; }
 
 body.state-connect .trigger,
 body.state-off .trigger,
+body.state-motion .trigger,
 body.state-calibrating .trigger,
 body.state-paused .trigger {
     background: var(--on-body);
@@ -457,6 +492,57 @@ body.auto-off.state-ready .pause {
 
 body.color-open .color-panel { display: block; }
 
+/* --- Help sheet (motion access) -------------------------------------------- */
+
+.help-panel {
+    position: fixed;
+    inset: 0;
+    display: none;
+}
+
+body.help-open .help-panel { display: block; }
+
+.help-box > div:first-child {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.help-tabs {
+    display: flex;
+    padding: 4px;
+    border-radius: 24px;
+    background: #E1E4E7;
+}
+
+.help-tabs button {
+    flex: 1;
+    height: 40px;
+    border-radius: 20px;
+    color: #4A5056;
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.help-tabs button[aria-pressed="true"] {
+    background: #FFFFFF;
+    color: var(--ink);
+    box-shadow: 0 1px 3px rgba(36, 39, 42, 0.16);
+}
+
+.help-steps {
+    display: none;
+    margin: 0;
+    padding-left: 22px;
+    font-size: 15px;
+    line-height: 1.4;
+}
+
+.help-steps li + li { margin-top: 10px; }
+
+body[data-help="ios"] .help-steps.ios,
+body[data-help="android"] .help-steps.android { display: block; }
+
 .scrim {
     position: absolute;
     inset: 0;
@@ -466,7 +552,8 @@ body.color-open .color-panel { display: block; }
     background: rgba(36, 39, 42, 0.32);
 }
 
-.color-box {
+.color-box,
+.help-box {
     position: absolute;
     top: calc(max(24px, env(safe-area-inset-top)) + 60px);
     left: 20px;
@@ -480,6 +567,12 @@ body.color-open .color-panel { display: block; }
     display: flex;
     flex-direction: column;
     gap: 18px;
+}
+
+.help-box {
+    max-height: calc(100vh - 100px);
+    max-height: calc(100dvh - 100px);
+    overflow-y: auto;
 }
 
 .color-head {
@@ -553,7 +646,8 @@ body.left-handed .done-button { align-self: flex-start; }
         padding: 30px 0 24px;
     }
     .remote-switch { height: 56px; }
-    .color-box { top: calc(max(14px, env(safe-area-inset-top)) + 54px); }
+    .color-box, .help-box { top: calc(max(14px, env(safe-area-inset-top)) + 54px); }
+    .info { top: calc(max(14px, env(safe-area-inset-top)) + 58px); }
 }
 
 @media (prefers-reduced-motion: reduce) {

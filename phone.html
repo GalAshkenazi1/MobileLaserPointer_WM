@@ -11,6 +11,10 @@
         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 3.5v8"/><path d="M6.6 6.8a7.6 7.6 0 1 0 10.8 0"/></svg>
     </button>
 
+    <button id="info" class="info" aria-label="How to allow motion access" aria-expanded="false" aria-controls="help_panel">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 11v6"/><path d="M12 7.2v.1"/></svg>
+    </button>
+
     <header class="top-actions">
         <div class="pill-row">
             <button id="hand_toggle" class="pill">
@@ -71,6 +75,32 @@
 
         <button id="pause" class="pause">Pause</button>
     </main>
+
+    <div id="help_panel" class="help-panel" role="dialog" aria-label="Motion access">
+        <button id="help_scrim" class="scrim" aria-label="Close help"></button>
+        <div class="help-box">
+            <div>
+                <span class="color-title">Motion access</span>
+                <span class="color-note">The pointer follows your phone's motion sensors, so the browser has to allow them.</span>
+            </div>
+            <div class="help-tabs">
+                <button id="help_ios" aria-pressed="true">iPhone</button>
+                <button id="help_android" aria-pressed="false">Android</button>
+            </div>
+            <ol class="help-steps ios">
+                <li>Tap <strong>Allow</strong> in the middle of the remote, then <strong>Allow</strong> when Safari asks.</li>
+                <li>Safari didn't ask? Close this tab and scan the QR code on the screen again.</li>
+                <li>Still no question? Quit Safari completely (swipe it away in the app switcher), open it again and scan the QR code.</li>
+            </ol>
+            <ol class="help-steps android">
+                <li>Tap the icon left of the web address, then <strong>Permissions</strong> or <strong>Site settings</strong>.</li>
+                <li>Set <strong>Motion sensors</strong> to <strong>Allow</strong>.</li>
+                <li>Not listed? In Chrome, tap <strong>⋮</strong> › <strong>Settings</strong> › <strong>Site settings</strong> › <strong>Motion sensors</strong> and allow them.</li>
+                <li>Tap <strong>Reload</strong> in the middle of the remote.</li>
+            </ol>
+            <button id="help_done" class="done-button">Done</button>
+        </div>
+    </div>
 
     <div id="color_panel" class="color-panel" role="dialog" aria-label="Laser color">
         <button id="color_scrim" class="scrim" aria-label="Close color picker"></button>
