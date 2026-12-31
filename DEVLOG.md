@@ -29,7 +29,10 @@ third-party code is vendored in `vendor/` (three.js, PeerJS, qrcode.js, NoSleep.
 | `desktop-config.example.json`, `requirements-desktop.txt` | Desktop config/dependency |
 | `tests/` | Headless tests, `sh tests/run_all.sh` (see Verification) |
 | `docs/plan.md` | Plan and design notes for pause, Windows and clicker |
-| `README.md` | User-facing instructions |
+| `docs/*.md` | Handoff notes, specs/plans, the manual test checklist |
+| `CLAUDE.md` | Start here: rules, decisions, untested areas, branch convention |
+| `scripts/release.sh`, `.release-exclude` | Release `develop` to `main` without the dev-only files |
+| `README.md` | User-facing instructions (same text on both branches) |
 
 ## Architecture / data flow
 
@@ -40,7 +43,7 @@ third-party code is vendored in `vendor/` (three.js, PeerJS, qrcode.js, NoSleep.
   example). The browser host defaults to relative `phone.html`; the launcher
   defaults to `DEFAULT_PHONE_URL`, the shared GitHub Pages copy
   (`https://galashkenazi1.github.io/MobileLaserPointer_WM/phone.html`), which
-  redeploys on every push to `main`. Must be **HTTPS** (iOS
+  redeploys on every push to `main`, that is on every release (see CLAUDE.md). Must be **HTTPS** (iOS
   `DeviceOrientationEvent.requestPermission()`). The shared page always tracks
   `main`, so older local clones rely on the additive protocol rules below.
 - **All logic lives in the WebView host.** Python only serves files and manages the
@@ -309,8 +312,9 @@ python3 laser_overlay.py          # Windows: py laser_overlay.py
 
 ## Operational notes
 
-- Phone files (`phone.html`, `phone.js`, `phone.css`) go live when pushed to
-  `main` (GitHub Pages, about a minute); phones may cache the old page, so close
+- Phone files (`phone.html`, `phone.js`, `phone.css`) go live when released to
+  `main` (GitHub Pages, about a minute). Before that, test them from `develop`
+  with `--phone-url https://raw.githack.com/GalAshkenazi1/MobileLaserPointer_WM/<full-sha>/phone.html`; phones may cache the old page, so close
   the tab and rescan. Self-hosted deployments must be redeployed. The host can
   be cached, so **restart the overlay launcher** after `host.js`/`host.css`
   changes.

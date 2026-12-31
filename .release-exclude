@@ -1,0 +1,9 @@
+# Paths that live on `develop` only and are left out of `main` by
+# scripts/release.sh. One git pathspec per line; `#` starts a comment.
+# `*` also matches `/`, so docs/*.md covers docs/superpowers/... too.
+# docs/images/ is NOT excluded: README.md shows those screenshots.
+CLAUDE.md
+DEVLOG.md
+docs/*.md
+scripts/
+.release-exclude
