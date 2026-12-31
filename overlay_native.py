@@ -24,12 +24,15 @@ import time
 IS_MAC = sys.platform == "darwin"
 IS_WINDOWS = sys.platform == "win32"
 
-# Windows transparency strategies, selectable with --win-transparency:
+# Windows transparency strategies, selectable with --win-transparency.
+# WebView2 draws through DirectComposition on top of the form, so its
+# transparent pixels show whatever the form's own surface holds. Both real
+# modes also turn off the Windows 11 system backdrop (see
+# _win_disable_system_backdrop), which otherwise fills that surface grey.
 #   dwm      per-pixel alpha via DWM blur-behind with an empty region (what
-#            Tauri does for transparent WebView2 windows). Best quality.
-#   colorkey a layered colour key: pixels of exactly COLOR_KEY become see-
-#            through. Fallback if `dwm` shows a black/grey background; the
-#            laser glow then gets a dark fringe.
+#            Tauri does for transparent WebView2 windows). Default.
+#   colorkey the form background RGB COLOR_KEY is keyed out by a layered
+#            colour key. Alternative if `dwm` misbehaves on some system.
 #   none     pywebview defaults only (diagnostics).
 WIN_TRANSPARENCY_MODES = ("dwm", "colorkey", "none")
 COLOR_KEY_RGB = (1, 0, 1)
@@ -184,6 +187,9 @@ SWP_NOOWNERZORDER = 0x0200
 HWND_TOPMOST = -1
 DWM_BB_ENABLE = 0x1
 DWM_BB_BLURREGION = 0x2
+DWMWA_SYSTEMBACKDROP_TYPE = 38
+DWMSBT_NONE = 1
+WIN11_FIRST_BUILD = 22000
 MONITORINFOF_PRIMARY = 0x1
 
 
@@ -256,6 +262,10 @@ def _win_api():
     user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
     user32.IsWindow.argtypes = [wintypes.HWND]
     gdi32.CreateRectRgn.restype = wintypes.HRGN
+    dwmapi.DwmSetWindowAttribute.argtypes = [
+        wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+    ]
+    dwmapi.DwmSetWindowAttribute.restype = ctypes.c_long
     gdi32.DeleteObject.argtypes = [wintypes.HGDIOBJ]
 
     class DWM_BLURBEHIND(ctypes.Structure):
@@ -360,6 +370,7 @@ def _win_before_show(window, args, state):
             _win_set_form_backcolor(window, 0, 0, 0)
             user32.SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA)
             _win_enable_per_pixel_alpha(api, hwnd)
+        _win_disable_system_backdrop(api, hwnd)
 
     _win_place(api, hwnd, state.get("rect"), SWP_FRAMECHANGED)
 
@@ -421,6 +432,28 @@ def _win_enable_per_pixel_alpha(api, hwnd):
                   .format(result & 0xFFFFFFFF), file=sys.stderr)
     finally:
         gdi32.DeleteObject(region)
+
+
+def _win_disable_system_backdrop(api, hwnd):
+    """Windows 11 paints a theme-coloured system backdrop (#202020 in dark
+    mode, #F3F3F3 in light mode) under the window's content. It shows through
+    every transparent WebView2 pixel, so the overlay looks solid grey however
+    the layered window is set up. DWMSBT_NONE turns it off. Older Windows has
+    no such backdrop and rejects the attribute, which is fine."""
+    ctypes = api["ctypes"]
+    value = ctypes.c_int(DWMSBT_NONE)
+    result = api["dwmapi"].DwmSetWindowAttribute(
+        hwnd, DWMWA_SYSTEMBACKDROP_TYPE, ctypes.byref(value), ctypes.sizeof(value))
+    if result != 0 and _win_build() >= WIN11_FIRST_BUILD:
+        print("Could not turn off the Windows 11 window backdrop (0x{:08x}); the overlay "
+              "may show a solid grey background.".format(result & 0xFFFFFFFF), file=sys.stderr)
+
+
+def _win_build():
+    try:
+        return sys.getwindowsversion().build
+    except AttributeError:
+        return 0
 
 
 def _win_set_form_backcolor(window, r, g, b):

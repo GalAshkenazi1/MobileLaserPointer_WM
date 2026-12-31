@@ -51,12 +51,14 @@ def fake_api(log, exstyle=0x100):
     user32.IsWindow = lambda hwnd: False  # keeper thread exits immediately
     gdi32 = types.SimpleNamespace(CreateRectRgn=FakeFn(log, "CreateRectRgn", 77),
                                   DeleteObject=FakeFn(log, "DeleteObject"))
-    dwmapi = types.SimpleNamespace(DwmEnableBlurBehindWindow=FakeFn(log, "DwmEnableBlurBehindWindow", 0))
+    dwmapi = types.SimpleNamespace(DwmEnableBlurBehindWindow=FakeFn(log, "DwmEnableBlurBehindWindow", 0),
+                                   DwmSetWindowAttribute=FakeFn(log, "DwmSetWindowAttribute", 0))
 
     class BB:
         pass
 
-    ctypes_stub = types.SimpleNamespace(byref=lambda x: x)
+    ctypes_stub = types.SimpleNamespace(byref=lambda x: x, sizeof=lambda x: 4,
+                                        c_int=lambda v: types.SimpleNamespace(value=v))
     return {
         "ctypes": ctypes_stub, "wintypes": types.SimpleNamespace(RECT=object),
         "user32": user32, "gdi32": gdi32, "dwmapi": dwmapi,
@@ -140,10 +142,23 @@ class WindowsSetup(unittest.TestCase):
                          [("SetLayeredWindowAttributes", 0x1234, r | (g << 8) | (b << 16), 0, on.LWA_COLORKEY)])
         self.assertEqual(self.calls(before, "DwmEnableBlurBehindWindow"), [])
 
+    def backdrop_calls(self, log):
+        return [(c[1], c[2], c[3].value) for c in self.calls(log, "DwmSetWindowAttribute")
+                if c[2] == on.DWMWA_SYSTEMBACKDROP_TYPE]
+
+    def test_system_backdrop_disabled_in_transparent_modes(self):
+        # Windows 11 fills windows with a theme-coloured backdrop (#202020 in
+        # dark mode) that hides the desktop behind transparent WebView2 pixels.
+        for mode in ("dwm", "colorkey"):
+            before, _ = self.run_setup(mode)
+            self.assertEqual(self.backdrop_calls(before),
+                             [(0x1234, on.DWMWA_SYSTEMBACKDROP_TYPE, on.DWMSBT_NONE)], mode)
+
     def test_none_mode_only_places_window(self):
         before, _ = self.run_setup("none")
         self.assertEqual(self.calls(before, "SetWindowLong"), [])
         self.assertEqual(self.calls(before, "SetLayeredWindowAttributes"), [])
+        self.assertEqual(self.calls(before, "DwmSetWindowAttribute"), [])
         self.assertEqual(len(self.calls(before, "SetWindowPos")), 1)
 
 
